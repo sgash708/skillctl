@@ -42,7 +42,7 @@ skillctl import <skill>... --repo owner/skills --target claude|codex|both --yes
 | フラグ | 説明 |
 | --- | --- |
 | `--repo` | skillを管理しているGitHubリポジトリ(`owner/name`)。環境変数`SKILLCTL_REPO`でも指定できる |
-| `--target` | `claude`・`codex`・`both`(デフォルト) |
+| `--target` | `claude`・`codex`・`both`。省略時は、2つのCLIのうちPATH上にあるものすべて。`both`を指定したときは、どちらかがなければエラーになる |
 | `--marketplace` | marketplace名。`generate --name`と揃える。省略時はリポジトリ名 |
 | `--source` | marketplaceのsource。省略時は`https://github.com/<repo>`。ローカルディレクトリのパスも指定でき、skillリポジトリの開発中に使える |
 | `-y`, `--yes` | 非対話モード。skill名が最低1つ必要 |
