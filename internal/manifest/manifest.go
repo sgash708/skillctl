@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sgash708/skillctl/internal/skillsrepo"
 	"gopkg.in/yaml.v3"
@@ -206,6 +207,12 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 	return written, nil
 }
 
+// sameText compares a file on disk with generated content, ignoring CRLF line endings:
+// Git on Windows checks files out with CRLF by default, and that does not make them stale.
+func sameText(got, want []byte) bool {
+	return strings.ReplaceAll(string(got), "\r\n", "\n") == string(want)
+}
+
 func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {
 	var stale []string
 
@@ -220,7 +227,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	case err != nil:
 		return nil, err
-	case string(gotMPBytes) != string(append(wantMPBytes, '\n')):
+	case !sameText(gotMPBytes, append(wantMPBytes, '\n')):
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	}
 
@@ -236,7 +243,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		case err != nil:
 			return nil, err
-		case string(gotPMBytes) != string(append(wantPMBytes, '\n')):
+		case !sameText(gotPMBytes, append(wantPMBytes, '\n')):
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		}
 
@@ -260,7 +267,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			if err != nil {
 				return nil, err
 			}
-			if string(gotYBytes) != string(wantYBytes) {
+			if !sameText(gotYBytes, wantYBytes) {
 				stale = append(stale, filepath.Join(s.Dir, "agents", "openai.yaml"))
 			}
 		}
