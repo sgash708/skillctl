@@ -569,6 +569,30 @@ func TestRunImportCmd(t *testing.T) {
 			wantStdoutIs:  strPtr(""),
 		},
 		{
+			name:   "interactive mode: nothing selected is not a success",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{target: "claude"},
+			wantErrSubstr:         "no skill was selected",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: no terminal",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{err: errors.New("could not open a new TTY")},
+			wantErrSubstr:         "skillctl import <skill>... --repo example-org/skills",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
 			name: "partial failure across skills aggregates into a final error",
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{

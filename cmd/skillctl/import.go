@@ -175,7 +175,13 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 		}
 		picked, pickedTarget, err := picker.Pick(items)
 		if err != nil {
+			if strings.Contains(err.Error(), "TTY") {
+				return fmt.Errorf("choosing from a list needs a terminal; name the skills instead: skillctl import <skill>... --repo %s (%w)", repo, err)
+			}
 			return err
+		}
+		if len(picked) == 0 {
+			return fmt.Errorf("no skill was selected, so nothing was imported; press x to select a skill, then enter")
 		}
 		if err := validateTarget(pickedTarget); err != nil {
 			return err
