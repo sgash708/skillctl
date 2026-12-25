@@ -119,7 +119,11 @@ func (c *Client) Install(ctx context.Context, pluginID string) (bool, string, er
 	marketplaceName := pluginID[strings.LastIndex(pluginID, "@")+1:]
 	res, updateErr := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.MarketplaceUpdateArgs(marketplaceName)...)
 	if updateErr == nil && res.ExitCode == 0 {
-		return c.install(ctx, pluginID)
+		ok, msg, err = c.install(ctx, pluginID)
+		if note := c.Tool.UpdateNote(res, marketplaceName); note != "" && err == nil {
+			msg = strings.TrimSpace(msg) + "\n" + note
+		}
+		return ok, msg, err
 	}
 	if reason := refreshFailure(res, updateErr); reason != "" {
 		msg = fmt.Sprintf("%s\nThe marketplace could not be refreshed either, so the skill list may be out of date: %s", strings.TrimSpace(msg), reason)
