@@ -64,11 +64,32 @@ func (c *Client) Install(ctx context.Context, pluginID string) (bool, string, er
 	}
 	marketplaceName := pluginID[strings.LastIndex(pluginID, "@")+1:]
 	res, updateErr := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.MarketplaceUpdateArgs(marketplaceName)...)
-	if updateErr != nil || res.ExitCode != 0 {
-		// Codex cannot refresh a local marketplace, for example. The first failure is the useful one.
-		return ok, msg, err
+	if updateErr == nil && res.ExitCode == 0 {
+		return c.install(ctx, pluginID)
 	}
-	return c.install(ctx, pluginID)
+	if reason := refreshFailure(res, updateErr); reason != "" {
+		msg = fmt.Sprintf("%s\nThe marketplace could not be refreshed either, so the skill list may be out of date: %s", strings.TrimSpace(msg), reason)
+	}
+	return ok, msg, err
+}
+
+// refreshFailure returns why a marketplace could not be refreshed, or "" if that is expected: Codex
+// reads a local marketplace in place and refuses to refresh it.
+func refreshFailure(res Result, err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	reason := strings.TrimSpace(res.Stderr)
+	if reason == "" {
+		reason = strings.TrimSpace(res.Stdout)
+	}
+	if strings.Contains(reason, "not configured as a Git marketplace") {
+		return ""
+	}
+	if reason == "" {
+		return fmt.Sprintf("exit code %d", res.ExitCode)
+	}
+	return reason
 }
 
 func (c *Client) install(ctx context.Context, pluginID string) (bool, string, error) {

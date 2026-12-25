@@ -60,15 +60,33 @@ func TestClient_Install_RefreshesMarketplace(t *testing.T) {
 			wantCalls: []string{installCmd, updateCmd, installCmd},
 		},
 		{
-			name:      "keeps the first failure when the refresh fails",
-			steps:     []sequenceStep{notFound, {res: Result{ExitCode: 1, Stderr: "not a Git marketplace"}}},
+			name:      "a local Codex marketplace needs no refresh",
+			steps:     []sequenceStep{notFound, {res: Result{ExitCode: 1, Stderr: "Error: marketplace `skills` is not configured as a Git marketplace"}}},
 			wantMsg:   "not found",
 			wantCalls: []string{installCmd, updateCmd},
 		},
 		{
-			name:      "keeps the first failure when the refresh cannot run",
+			name:      "adds why the refresh failed",
+			steps:     []sequenceStep{notFound, {res: Result{ExitCode: 1, Stdout: "Updating...", Stderr: "could not resolve host\n"}}},
+			wantMsg:   "not found\nThe marketplace could not be refreshed either, so the skill list may be out of date: could not resolve host",
+			wantCalls: []string{installCmd, updateCmd},
+		},
+		{
+			name:      "uses stdout when stderr is empty",
+			steps:     []sequenceStep{notFound, {res: Result{ExitCode: 1, Stdout: "timed out"}}},
+			wantMsg:   "not found\nThe marketplace could not be refreshed either, so the skill list may be out of date: timed out",
+			wantCalls: []string{installCmd, updateCmd},
+		},
+		{
+			name:      "falls back to the exit code",
+			steps:     []sequenceStep{notFound, {res: Result{ExitCode: 7}}},
+			wantMsg:   "not found\nThe marketplace could not be refreshed either, so the skill list may be out of date: exit code 7",
+			wantCalls: []string{installCmd, updateCmd},
+		},
+		{
+			name:      "adds why the refresh could not run",
 			steps:     []sequenceStep{notFound, {err: errors.New("exec failed")}},
-			wantMsg:   "not found",
+			wantMsg:   "not found\nThe marketplace could not be refreshed either, so the skill list may be out of date: exec failed",
 			wantCalls: []string{installCmd, updateCmd},
 		},
 	}
