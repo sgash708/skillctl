@@ -21,6 +21,9 @@ func runGenerate(root string, meta manifest.Meta, check, strict bool) ([]string,
 			return nil, err
 		}
 	}
+	if err := manifest.ValidateNames(meta, skills); err != nil {
+		return nil, err
+	}
 	if check {
 		return manifest.Check(root, meta, skills)
 	}
