@@ -160,6 +160,91 @@ func TestNewForm_LongOptionsDoNotHideLaterOnes(t *testing.T) {
 	}
 }
 
+// huh tells options apart by their label, so names that look the same once shortened must still
+// get different labels. Otherwise marking one skill also marks, and installs, the others.
+func TestNewForm_MarkingOneSkillReturnsOnlyThatSkill(t *testing.T) {
+	prefix := strings.Repeat("p", 60)
+	suffix := strings.Repeat("s", 60)
+	items := []Item{
+		{ID: prefix + "-one", Description: "Same description"},
+		{ID: prefix + "-two", Description: "Same description"},
+		// These differ only in the middle, which is the part that gets shortened.
+		{ID: prefix + "-one-" + suffix, Description: "Same description"},
+		{ID: prefix + "-two-" + suffix, Description: "Same description"},
+		{ID: prefix + "-three-" + suffix, Description: "Same description"},
+		{ID: strings.Repeat("\u3042", 40) + "1" + strings.Repeat("\u3044", 40), Description: "Same description"},
+		{ID: strings.Repeat("\u3042", 40) + "2" + strings.Repeat("\u3044", 40), Description: "Same description"},
+		{ID: "short", Description: "Same description"},
+	}
+	for _, width := range []int{120, 80, 60, 50, 20, 1} {
+		for i, it := range items {
+			t.Run(fmt.Sprintf("%d columns, option %d", width, i+1), func(t *testing.T) {
+				var selectedIDs []string
+				var target string
+				form := newForm(items, width, &selectedIDs, &target)
+				run(form, form.Init())
+				for range i {
+					send(form, keyDown)
+				}
+				for _, k := range []tea.KeyMsg{keyMark, keyEnter, keyEnter} {
+					send(form, k)
+				}
+
+				if want := []string{it.ID}; !slices.Equal(selectedIDs, want) {
+					t.Errorf("selected %q, want %q", selectedIDs, want)
+				}
+			})
+		}
+	}
+}
+
+func TestOptionLabels(t *testing.T) {
+	tests := []struct {
+		name      string
+		items     []Item
+		termWidth int
+		want      []string
+	}{
+		{
+			name:      "a label that fits is not changed",
+			items:     []Item{{ID: "review", Description: "Review a diff"}},
+			termWidth: 80,
+			want:      []string{"review — Review a diff"},
+		},
+		{
+			name:      "the description is shortened before the ID",
+			items:     []Item{{ID: "review", Description: "Review a diff"}},
+			termWidth: 21,
+			want:      []string{"review — Revie…"},
+		},
+		{
+			name:      "an ID that fills the line is shown whole without a description",
+			items:     []Item{{ID: "0123456789", Description: "Review a diff"}},
+			termWidth: 16,
+			want:      []string{"0123456789"},
+		},
+		{
+			name:      "an ID that does not fit keeps its end",
+			items:     []Item{{ID: "long-prefix-one"}, {ID: "long-prefix-two"}},
+			termWidth: 16,
+			want:      []string{"long…x-one", "long…x-two"},
+		},
+		{
+			name:      "labels that would still be equal are numbered within the limit",
+			items:     []Item{{ID: "same-1-suffix"}, {ID: "same-2-suffix"}, {ID: "same-3-suffix"}},
+			termWidth: 16,
+			want:      []string{"same…uffix", "same… (2)", "same… (3)"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := optionLabels(tt.items, tt.termWidth); !slices.Equal(got, tt.want) {
+				t.Errorf("optionLabels() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolvePick_InvalidTarget(t *testing.T) {
 	ids, target, err := resolvePick(sampleItems(), []string{"example-skill"}, "invalid")
 	if err == nil {
