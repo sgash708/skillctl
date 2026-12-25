@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -624,6 +626,40 @@ func TestRunImportCmd(t *testing.T) {
 			yes:           false,
 			wantErrSubstr: `invalid --target "not-a-real-target"`,
 			wantStdoutIs:  strPtr(""),
+		},
+		{
+			name:   "interactive mode: nothing selected is not a success",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{target: "claude"},
+			wantErrSubstr:         "no skill was selected",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: repository without skills",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{ghAPIKey: mustGhAPIResult(nil)},
+			},
+			picker:                fakePicker{err: errors.New("the list must not be shown")},
+			wantErrSubstr:         "example-org/skills has no skills to import",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: no terminal",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{err: fmt.Errorf("picker: %w", &fs.PathError{Op: "open", Path: "CONIN$", Err: errors.New("no terminal")})},
+			wantErrSubstr:         "needs a terminal; name the skills instead",
+			wantNoCallsContaining: "marketplace add",
 		},
 		{
 			name: "partial failure across skills aggregates into a final error",
