@@ -2,16 +2,15 @@ package main
 
 import (
 	"os"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 )
 
-// version is set at build time by goreleaser (-ldflags "-X main.version=...").
-var version = "dev"
-
 func newRootCmd() *cobra.Command {
+	info, _ := debug.ReadBuildInfo()
 	root := &cobra.Command{
-		Version:      version,
+		Version:      resolveVersion(version, info),
 		SilenceUsage: true,
 		Use:          "skillctl",
 		Short:        "Import skills from a GitHub repository into Claude Code / Codex, and generate marketplace/plugin manifests",
