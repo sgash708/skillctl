@@ -233,7 +233,7 @@ func TestTargetsFor(t *testing.T) {
 		{name: "claude only", target: "claude", want: []string{"claude"}},
 		{name: "codex only", target: "codex", want: []string{"codex"}},
 		{name: "both (explicit)", target: "both", want: []string{"claude", "codex"}},
-		{name: "unrecognized value defaults to both", target: "", want: []string{"claude", "codex"}},
+		{name: "auto covers both", target: "auto", want: []string{"claude", "codex"}},
 	}
 
 	for _, tt := range tests {
@@ -409,9 +409,41 @@ func TestRunImportCmd(t *testing.T) {
 			args:                  []string{"example-skill"},
 			target:                "codex",
 			yes:                   true,
-			wantErrSubstr:         "no target could be prepared for install",
+			wantErrSubstr:         "the codex CLI was not found in PATH (or `codex --version` failed); nothing was imported. Install it, or import into claude only with --target claude",
 			wantStdoutIs:          strPtr(""),
 			wantStderrIs:          strPtr(""),
+			wantNoCallsContaining: "plugin",
+		},
+		{
+			name: "--target both with only codex available on PATH returns an error before changing anything",
+			runner: importCmdFakeRunner{
+				errFor: map[string]error{
+					cmdKey("claude", []string{"--version"}): errors.New("not found"),
+				},
+			},
+			args:                  []string{"example-skill"},
+			target:                "both",
+			yes:                   true,
+			wantErrSubstr:         "the claude CLI was not found in PATH (or `claude --version` failed); nothing was imported. Install it, or import into codex only with --target codex",
+			wantStdoutIs:          strPtr(""),
+			wantNoCallsContaining: "plugin",
+		},
+		{
+			name: "--target auto (the default) with only claude available on PATH imports into claude and says that codex was left out",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					cmdKey("claude", claudeTool.MarketplaceListArgs()):               {ExitCode: 0, Stdout: `[{"name":"skills"}]`},
+					cmdKey("claude", claudeTool.InstallArgs("example-skill@skills")): {ExitCode: 0, Stdout: `{"outcome":"ok","message":"ok"}`},
+				},
+				errFor: map[string]error{
+					cmdKey("codex", []string{"--version"}): errors.New("not found"),
+				},
+			},
+			args:                  []string{"example-skill"},
+			target:                "auto",
+			yes:                   true,
+			wantStdoutIs:          strPtr("[OK] example-skill -> claude: ok\n"),
+			wantStderrIs:          strPtr("note: the codex CLI was not found in PATH (or `codex --version` failed); importing into claude only\n"),
 			wantNoCallsContaining: "codex plugin",
 		},
 		{
@@ -444,6 +476,15 @@ func TestRunImportCmd(t *testing.T) {
 			wantNoCalls:   true,
 		},
 		{
+			name:          "empty --target is rejected, not treated as the default",
+			args:          []string{"example-skill"},
+			target:        "",
+			yes:           true,
+			wantErrSubstr: `invalid --target ""`,
+			wantStdoutIs:  strPtr(""),
+			wantNoCalls:   true,
+		},
+		{
 			name: "--target claude with both claude and codex on PATH only touches claude",
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
@@ -461,7 +502,7 @@ func TestRunImportCmd(t *testing.T) {
 			wantNoCallsContaining: "codex plugin",
 		},
 		{
-			name: "--target both: one target's EnsureMarketplace failure doesn't affect the other target",
+			name: "--target both: one target's EnsureMarketplace failure doesn't stop the other target, but the command fails",
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", []string{"--version"}):                        {ExitCode: 0},
@@ -476,8 +517,9 @@ func TestRunImportCmd(t *testing.T) {
 			args:          []string{"example-skill"},
 			target:        "both",
 			yes:           true,
+			wantErrSubstr: "some targets were skipped",
 			wantStdoutHas: []string{"[OK] example-skill -> codex: codex-ok"},
-			wantStderrHas: []string{"warning:"},
+			wantStderrHas: []string{"warning: failed to register the marketplace for claude"},
 		},
 		{
 			name: "non-interactive multi-target success with no marketplace warnings",
@@ -517,6 +559,21 @@ func TestRunImportCmd(t *testing.T) {
 			args:          nil,
 			yes:           false,
 			wantStdoutHas: []string{"[OK] example-skill -> claude: picked-ok"},
+		},
+		{
+			name: "interactive mode: picking both with only claude available on PATH returns an error",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+				errFor: map[string]error{
+					cmdKey("codex", []string{"--version"}): errors.New("not found"),
+				},
+			},
+			picker:                fakePicker{ids: []string{"example-skill"}, target: "both"},
+			wantErrSubstr:         "nothing was imported. Install it, or run the command again and choose claude as the import target",
+			wantStdoutIs:          strPtr(""),
+			wantNoCallsContaining: "claude plugin",
 		},
 		{
 			name: "interactive mode: catalog fetch failure propagates as an error",
@@ -672,7 +729,7 @@ func TestNewImportCmd_Properties(t *testing.T) {
 		flagName    string
 		wantDefault string
 	}{
-		{name: "target flag defaults to both", flagName: "target", wantDefault: "both"},
+		{name: "target flag defaults to auto", flagName: "target", wantDefault: "auto"},
 		{name: "repo flag defaults to empty", flagName: "repo", wantDefault: ""},
 		{name: "marketplace flag defaults to empty", flagName: "marketplace", wantDefault: ""},
 		{name: "source flag defaults to empty", flagName: "source", wantDefault: ""},
@@ -746,13 +803,25 @@ func TestParseRepo(t *testing.T) {
 }
 
 func TestRunImportCmd_InvalidRepo(t *testing.T) {
-	runner := &importCmdFakeRunner{}
-	var stdout, stderr bytes.Buffer
-	err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, "", "", "", &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "invalid --repo") {
-		t.Fatalf("err = %v, want containing %q", err, "invalid --repo")
+	tests := []struct {
+		name    string
+		repo    string
+		wantErr string
+	}{
+		{name: "missing", repo: "", wantErr: "--repo is required"},
+		{name: "not owner/name", repo: "skills", wantErr: `invalid --repo "skills" (want owner/name)`},
 	}
-	if len(runner.calls) != 0 {
-		t.Errorf("runner must not be called, got %v", runner.calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runner := &importCmdFakeRunner{}
+			var stdout, stderr bytes.Buffer
+			err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, tt.repo, "", "", &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if len(runner.calls) != 0 {
+				t.Errorf("runner must not be called, got %v", runner.calls)
+			}
+		})
 	}
 }

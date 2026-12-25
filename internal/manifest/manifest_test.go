@@ -30,8 +30,8 @@ func TestBuildMarketplace(t *testing.T) {
 		t.Errorf("Owner.Name = %q, want %q", got.Owner.Name, testMeta.Owner)
 	}
 	want := []Plugin{
-		{Name: "another-skill", Source: "./another-skill", Description: "Another skill", Version: PluginVersion},
-		{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention", Version: PluginVersion},
+		{Name: "another-skill", Source: "./another-skill", Description: "Another skill"},
+		{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention"},
 	}
 	if len(got.Plugins) != len(want) {
 		t.Fatalf("len(Plugins) = %d, want %d", len(got.Plugins), len(want))
@@ -46,7 +46,7 @@ func TestBuildMarketplace(t *testing.T) {
 func TestBuildPluginManifest(t *testing.T) {
 	s := skillsrepo.Skill{Name: "example-skill", Description: "Sleep prevention", Dir: "example-skill"}
 	got := BuildPluginManifest(s)
-	want := PluginManifest{Name: "example-skill", Description: "Sleep prevention", Version: PluginVersion}
+	want := PluginManifest{Name: "example-skill", Description: "Sleep prevention"}
 	if got != want {
 		t.Errorf("got = %+v, want %+v", got, want)
 	}
@@ -541,6 +541,34 @@ func TestCheck_UnreadableFileIsARealErrorNotStale(t *testing.T) {
 				t.Errorf("unreadable file should not be silently folded into stale list, got %v", stale)
 			}
 		})
+	}
+}
+
+func TestCheck_CRLFIsNotStale(t *testing.T) {
+	root := t.TempDir()
+	skills := []skillsrepo.Skill{
+		{Name: "my-skill", Description: "desc", Dir: "my-skill", DisableModelInvocation: true},
+	}
+	written, err := Write(root, testMeta, skills)
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if len(written) != 3 {
+		t.Fatalf("len(written) = %d, want 3 (got=%v)", len(written), written)
+	}
+	for _, path := range []string{marketplacePath(root), pluginPath(root, skills[0]), openAIYAMLPath(root, skills[0])} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "\n", "\r\n")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stale, err := Check(root, testMeta, skills)
+	if err != nil || len(stale) != 0 {
+		t.Fatalf("Check: stale = %v, err = %v, want none", stale, err)
 	}
 }
 
