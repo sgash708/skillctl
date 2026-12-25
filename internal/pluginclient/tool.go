@@ -10,6 +10,8 @@ type Tool interface {
 	MarketplaceListArgs() []string
 	MarketplaceAddArgs(source string) []string
 	MarketplaceUpdateArgs(name string) []string
+	// UpdateNote returns what the user should know after a successful marketplace update, or "".
+	UpdateNote(res Result, marketplaceName string) string
 	InstallArgs(pluginID string) []string
 	ParseMarketplaceEntries(stdout string) ([]MarketplaceEntry, error)
 	ParseInstallResult(res Result) (ok bool, message string, err error)
@@ -41,6 +43,9 @@ func (ClaudeTool) MarketplaceAddArgs(source string) []string {
 func (ClaudeTool) MarketplaceUpdateArgs(name string) []string {
 	return []string{"plugin", "marketplace", "update", name}
 }
+
+// UpdateNote is always empty: Claude Code keeps the installed version of the other plugins.
+func (ClaudeTool) UpdateNote(Result, string) string { return "" }
 
 func (ClaudeTool) InstallArgs(pluginID string) []string {
 	return []string{"plugin", "install", pluginID, "--yes", "--json"}
@@ -101,7 +106,19 @@ func (CodexTool) MarketplaceAddArgs(source string) []string {
 }
 
 func (CodexTool) MarketplaceUpdateArgs(name string) []string {
-	return []string{"plugin", "marketplace", "upgrade", name}
+	return []string{"plugin", "marketplace", "upgrade", name, "--json"}
+}
+
+// UpdateNote tells the user that Codex also updates every plugin already installed from the marketplace.
+// It is empty when the marketplace was already up to date, or when the output cannot be read.
+func (CodexTool) UpdateNote(res Result, marketplaceName string) string {
+	var payload struct {
+		UpgradedRoots []string `json:"upgradedRoots"`
+	}
+	if err := json.Unmarshal([]byte(res.Stdout), &payload); err != nil || len(payload.UpgradedRoots) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("note: codex refreshed marketplace %q, so any other skills installed from it were updated to the latest version too", marketplaceName)
 }
 
 func (CodexTool) InstallArgs(pluginID string) []string {
