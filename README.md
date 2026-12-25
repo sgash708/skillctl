@@ -81,7 +81,7 @@ my-skills/
     └── agents/openai.yaml            # generated, only if you ask for it (see below)
 ```
 
-`SKILL.md` needs a frontmatter with `name` and `description`:
+`SKILL.md` needs a frontmatter with `name` and `description`. Each `name` must be unique in the repository:
 
 ```markdown
 ---

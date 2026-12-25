@@ -81,7 +81,7 @@ my-skills/
     └── agents/openai.yaml            # 条件を満たすときだけ生成される(下記)
 ```
 
-`SKILL.md`のfrontmatterに`name`と`description`が要る。
+`SKILL.md`のfrontmatterに`name`と`description`が要る。`name`はリポジトリ内で重複できない。
 
 ```markdown
 ---
