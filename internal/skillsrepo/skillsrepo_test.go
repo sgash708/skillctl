@@ -77,6 +77,14 @@ func TestScan(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "errors if two skills have the same name",
+			setup: func(t *testing.T, root string) {
+				writeSkill(t, root, "one", "---\nname: same\ndescription: test\n---\n")
+				writeSkill(t, root, "two", "---\nname: same\ndescription: test\n---\n")
+			},
+			wantErr: true,
+		},
+		{
 			name: "errors if the frontmatter is invalid YAML",
 			setup: func(t *testing.T, root string) {
 				writeSkill(t, root, "broken", "---\n[invalid: yaml: \n---\n")
