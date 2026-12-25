@@ -54,7 +54,24 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 	return nil
 }
 
+// Install installs pluginID ("<plugin>@<marketplace>"). The CLIs look plugins up in a local copy of
+// the marketplace, which does not know skills published after it was registered. So when the install
+// is refused, Install refreshes that copy and tries once more.
 func (c *Client) Install(ctx context.Context, pluginID string) (bool, string, error) {
+	ok, msg, err := c.install(ctx, pluginID)
+	if ok || err != nil {
+		return ok, msg, err
+	}
+	marketplaceName := pluginID[strings.LastIndex(pluginID, "@")+1:]
+	res, updateErr := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.MarketplaceUpdateArgs(marketplaceName)...)
+	if updateErr != nil || res.ExitCode != 0 {
+		// Codex cannot refresh a local marketplace, for example. The first failure is the useful one.
+		return ok, msg, err
+	}
+	return c.install(ctx, pluginID)
+}
+
+func (c *Client) install(ctx context.Context, pluginID string) (bool, string, error) {
 	res, err := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.InstallArgs(pluginID)...)
 	if err != nil {
 		return false, "", fmt.Errorf("%s: install: %w", c.Tool.Name(), err)
