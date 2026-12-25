@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -18,8 +19,11 @@ type Item struct {
 // Truncating to a length that fits on one line makes this assumption hold.
 const maxOptionDescriptionRunes = 40
 
-// truncateRunes truncates s to at most max runes. If s is within max, it is returned as is.
+// truncateRunes puts s on a single line and truncates it to at most max runes.
+// Runs of whitespace, including line breaks, become one space, because a line break in an
+// option breaks the "one option = one line" assumption just like wrapping does.
 func truncateRunes(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= max {
 		return s
 	}
