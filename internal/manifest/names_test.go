@@ -16,6 +16,9 @@ func TestValidateNames(t *testing.T) {
 	}{
 		{name: "kebab-case", marketplace: "my-skills", skill: "code-review"},
 		{name: "other accepted characters", marketplace: "My_Skills.1", skill: "Code_Review.2"},
+		{name: "leading underscore, accepted by Codex only", marketplace: "_my-skills", skill: "_code-review"},
+		{name: "two dots in the skill name, accepted by Claude Code only", marketplace: "my-skills", skill: "a..b"},
+		{name: "two dots in the marketplace name", marketplace: "a..b", skill: "code-review", wantErr: `".."`},
 		{name: "space in the skill name", marketplace: "my-skills", skill: "Code Review", wantErr: `dir/SKILL.md: skill name "Code Review"`},
 		{name: "non-ASCII skill name", marketplace: "my-skills", skill: "日本語", wantErr: `skill name "日本語"`},
 		{name: "leading hyphen", marketplace: "my-skills", skill: "-x", wantErr: `skill name "-x"`},
