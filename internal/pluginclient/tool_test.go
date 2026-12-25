@@ -267,6 +267,7 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 		name    string
 		res     Result
 		wantOK  bool
+		wantMsg string
 		wantErr bool
 	}{
 		{
@@ -275,15 +276,22 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "failure(non-zero exit)",
-			res:    Result{ExitCode: 1, Stderr: "not found"},
-			wantOK: false,
+			name:    "failure(non-zero exit)",
+			res:     Result{ExitCode: 1, Stderr: "not found"},
+			wantOK:  false,
+			wantMsg: "not found",
+		},
+		{
+			name:    "failure explained only on stdout",
+			res:     Result{ExitCode: 1, Stdout: "not found\n"},
+			wantOK:  false,
+			wantMsg: "not found",
 		},
 	}
 	c := CodexTool{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ok, _, err := c.ParseInstallResult(tt.res)
+			ok, msg, err := c.ParseInstallResult(tt.res)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -295,6 +303,9 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 			}
 			if ok != tt.wantOK {
 				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if tt.wantMsg != "" && msg != tt.wantMsg {
+				t.Errorf("message = %q, want %q", msg, tt.wantMsg)
 			}
 		})
 	}
