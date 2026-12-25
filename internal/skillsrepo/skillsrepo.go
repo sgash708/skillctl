@@ -100,6 +100,7 @@ func Scan(root string) ([]Skill, error) {
 	}
 
 	var skills []Skill
+	dirByName := map[string]string{}
 	for _, entry := range entries {
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -117,6 +118,12 @@ func Scan(root string) ([]Skill, error) {
 		if err != nil {
 			return nil, fmt.Errorf("skillsrepo: %q: %w", skillMDPath, err)
 		}
+
+		if other, ok := dirByName[fm.Name]; ok {
+			return nil, fmt.Errorf("skillsrepo: name %q is used by both %q and %q; give each skill a unique name",
+				fm.Name, filepath.Join(root, other, "SKILL.md"), skillMDPath)
+		}
+		dirByName[fm.Name] = entry.Name()
 
 		skills = append(skills, Skill{
 			Name:                   fm.Name,

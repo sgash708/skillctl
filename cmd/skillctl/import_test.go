@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -20,10 +22,11 @@ type stubTool struct {
 	name string
 }
 
-func (s stubTool) Name() string                     { return s.name }
-func (stubTool) MarketplaceListArgs() []string      { return nil }
-func (stubTool) MarketplaceAddArgs(string) []string { return nil }
-func (stubTool) InstallArgs(id string) []string     { return []string{id} }
+func (s stubTool) Name() string                        { return s.name }
+func (stubTool) MarketplaceListArgs() []string         { return nil }
+func (stubTool) MarketplaceAddArgs(string) []string    { return nil }
+func (stubTool) MarketplaceUpdateArgs(string) []string { return []string{"update"} }
+func (stubTool) InstallArgs(id string) []string        { return []string{id} }
 func (stubTool) ParseMarketplaceEntries(string) ([]pluginclient.MarketplaceEntry, error) {
 	return []pluginclient.MarketplaceEntry{{Name: "skills"}}, nil
 }
@@ -635,6 +638,40 @@ func TestRunImportCmd(t *testing.T) {
 			wantStdoutIs:  strPtr(""),
 		},
 		{
+			name:   "interactive mode: nothing selected is not a success",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{target: "claude"},
+			wantErrSubstr:         "no skill was selected",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: repository without skills",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{ghAPIKey: mustGhAPIResult(nil)},
+			},
+			picker:                fakePicker{err: errors.New("the list must not be shown")},
+			wantErrSubstr:         "example-org/skills has no skills to import",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: no terminal",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{err: fmt.Errorf("picker: %w", &fs.PathError{Op: "open", Path: "CONIN$", Err: errors.New("no terminal")})},
+			wantErrSubstr:         "needs a terminal; name the skills instead",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
 			name: "partial failure across skills aggregates into a final error",
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
@@ -806,14 +843,26 @@ func TestParseRepo(t *testing.T) {
 }
 
 func TestRunImportCmd_InvalidRepo(t *testing.T) {
-	runner := &importCmdFakeRunner{}
-	var stdout, stderr bytes.Buffer
-	err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, "", "", "", &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "invalid --repo") {
-		t.Fatalf("err = %v, want containing %q", err, "invalid --repo")
+	tests := []struct {
+		name    string
+		repo    string
+		wantErr string
+	}{
+		{name: "missing", repo: "", wantErr: "--repo is required"},
+		{name: "not owner/name", repo: "skills", wantErr: `invalid --repo "skills" (want owner/name)`},
 	}
-	if len(runner.calls) != 0 {
-		t.Errorf("runner must not be called, got %v", runner.calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runner := &importCmdFakeRunner{}
+			var stdout, stderr bytes.Buffer
+			err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, tt.repo, "", "", &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if len(runner.calls) != 0 {
+				t.Errorf("runner must not be called, got %v", runner.calls)
+			}
+		})
 	}
 }
 

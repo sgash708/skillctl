@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -14,6 +16,9 @@ import (
 
 // parseRepo splits a GitHub repository spec in "owner/name" form into owner and name.
 func parseRepo(repo string) (owner, name string, err error) {
+	if repo == "" {
+		return "", "", fmt.Errorf("--repo is required: pass the GitHub repository that hosts the skills as --repo owner/name, or set SKILLCTL_REPO")
+	}
 	parts := strings.Split(repo, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return "", "", fmt.Errorf("invalid --repo %q (want owner/name)", repo)
@@ -207,13 +212,24 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 		if err != nil {
 			return fmt.Errorf("failed to fetch the skill list: %w", err)
 		}
+		if len(plugins) == 0 {
+			return fmt.Errorf("%s has no skills to import: its .claude-plugin/marketplace.json lists none", repo)
+		}
 		items := make([]ui.Item, 0, len(plugins))
 		for _, p := range plugins {
 			items = append(items, ui.Item{ID: p.Name, Description: p.Description})
 		}
 		picked, pickedTarget, err := picker.Pick(items, targetForPicker(allClients, target))
 		if err != nil {
+			// The picker opens the terminal device by path (/dev/tty, or CONIN$ on Windows).
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				return fmt.Errorf("choosing from a list needs a terminal; %s (%w)", catalog.WithoutList, err)
+			}
 			return err
+		}
+		if len(picked) == 0 {
+			return fmt.Errorf("no skill was selected, so nothing was imported; press x to select a skill, then enter")
 		}
 		if err := validateTarget(pickedTarget); err != nil {
 			return err

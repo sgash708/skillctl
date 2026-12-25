@@ -6,6 +6,7 @@ type Tool interface {
 	Name() string
 	MarketplaceListArgs() []string
 	MarketplaceAddArgs(source string) []string
+	MarketplaceUpdateArgs(name string) []string
 	InstallArgs(pluginID string) []string
 	ParseMarketplaceEntries(stdout string) ([]MarketplaceEntry, error)
 	ParseInstallResult(res Result) (ok bool, message string, err error)
@@ -32,6 +33,10 @@ func (ClaudeTool) MarketplaceListArgs() []string {
 
 func (ClaudeTool) MarketplaceAddArgs(source string) []string {
 	return []string{"plugin", "marketplace", "add", source}
+}
+
+func (ClaudeTool) MarketplaceUpdateArgs(name string) []string {
+	return []string{"plugin", "marketplace", "update", name}
 }
 
 func (ClaudeTool) InstallArgs(pluginID string) []string {
@@ -85,6 +90,10 @@ func (CodexTool) MarketplaceListArgs() []string {
 
 func (CodexTool) MarketplaceAddArgs(source string) []string {
 	return []string{"plugin", "marketplace", "add", source, "--json"}
+}
+
+func (CodexTool) MarketplaceUpdateArgs(name string) []string {
+	return []string{"plugin", "marketplace", "upgrade", name}
 }
 
 func (CodexTool) InstallArgs(pluginID string) []string {

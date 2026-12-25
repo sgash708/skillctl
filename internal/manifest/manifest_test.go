@@ -30,8 +30,8 @@ func TestBuildMarketplace(t *testing.T) {
 		t.Errorf("Owner.Name = %q, want %q", got.Owner.Name, testMeta.Owner)
 	}
 	want := []Plugin{
-		{Name: "another-skill", Source: "./another-skill", Description: "Another skill", Version: PluginVersion},
-		{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention", Version: PluginVersion},
+		{Name: "another-skill", Source: "./another-skill", Description: "Another skill"},
+		{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention"},
 	}
 	if len(got.Plugins) != len(want) {
 		t.Fatalf("len(Plugins) = %d, want %d", len(got.Plugins), len(want))
@@ -46,7 +46,7 @@ func TestBuildMarketplace(t *testing.T) {
 func TestBuildPluginManifest(t *testing.T) {
 	s := skillsrepo.Skill{Name: "example-skill", Description: "Sleep prevention", Dir: "example-skill"}
 	got := BuildPluginManifest(s)
-	want := PluginManifest{Name: "example-skill", Description: "Sleep prevention", Version: PluginVersion}
+	want := PluginManifest{Name: "example-skill", Description: "Sleep prevention"}
 	if got != want {
 		t.Errorf("got = %+v, want %+v", got, want)
 	}

@@ -12,8 +12,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const PluginVersion = "0.0.0"
-
 // Meta represents the marketplace name and owner written to marketplace.json.
 type Meta struct {
 	Name  string
@@ -23,11 +21,13 @@ type Meta struct {
 var jsonMarshalIndent = json.MarshalIndent
 var yamlMarshal = yaml.Marshal
 
+// Plugin deliberately has no version. Claude Code installs an update only when the version changes,
+// so a fixed one would keep users on the first copy they installed. Without it, Claude Code uses the
+// git commit of the skill repository.
 type Plugin struct {
 	Name        string `json:"name"`
 	Source      string `json:"source"`
 	Description string `json:"description"`
-	Version     string `json:"version"`
 }
 
 type Owner struct {
@@ -40,10 +40,10 @@ type Marketplace struct {
 	Plugins []Plugin `json:"plugins"`
 }
 
+// PluginManifest has no version for the same reason as Plugin.
 type PluginManifest struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Version     string `json:"version"`
 }
 
 // OpenAIYAML represents the contents of agents/openai.yaml for Codex.
@@ -128,7 +128,6 @@ func BuildMarketplace(meta Meta, skills []skillsrepo.Skill) Marketplace {
 			Name:        s.Name,
 			Source:      "./" + s.Dir,
 			Description: s.Description,
-			Version:     PluginVersion,
 		})
 	}
 	return Marketplace{
@@ -139,7 +138,7 @@ func BuildMarketplace(meta Meta, skills []skillsrepo.Skill) Marketplace {
 }
 
 func BuildPluginManifest(s skillsrepo.Skill) PluginManifest {
-	return PluginManifest{Name: s.Name, Description: s.Description, Version: PluginVersion}
+	return PluginManifest{Name: s.Name, Description: s.Description}
 }
 
 func marketplacePath(root string) string {
