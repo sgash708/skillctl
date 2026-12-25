@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -79,7 +80,7 @@ func TestNewForm_KeyOperations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var selectedIDs []string
 			var target string
-			form := newForm(items, &selectedIDs, &target)
+			form := newForm(items, 80, &selectedIDs, &target)
 			run(form, form.Init())
 			for _, k := range tt.keys {
 				send(form, k)
@@ -111,7 +112,7 @@ func TestNewForm_LongDescriptionStaysOnOneLine(t *testing.T) {
 	}
 	var selectedIDs []string
 	var target string
-	form := newForm(items, &selectedIDs, &target)
+	form := newForm(items, 80, &selectedIDs, &target)
 	run(form, form.Init())
 	send(form, tea.WindowSizeMsg{Width: 80, Height: 24})
 
@@ -126,6 +127,36 @@ func TestNewForm_LongDescriptionStaysOnOneLine(t *testing.T) {
 	}
 	if strings.Contains(view, "TAIL") {
 		t.Errorf("view contains the truncated part of the description:\n%s", view)
+	}
+}
+
+// If any option wraps, huh hides the options at the end, and they can still be marked unseen.
+func TestNewForm_LongOptionsDoNotHideLaterOnes(t *testing.T) {
+	longID := strings.Repeat("n", 64)
+	fullWidth := strings.Repeat("\u3042", 60)
+	items := []Item{
+		{ID: longID + "-1", Description: fullWidth},
+		{ID: longID + "-2", Description: strings.Repeat("d", 100)},
+		{ID: "a-name-of-more-than-thirty-chars-1", Description: fullWidth},
+		{ID: "a-name-of-more-than-thirty-chars-2", Description: fullWidth},
+		{ID: "last-skill", Description: "Last"},
+	}
+	for _, width := range []int{120, 80, 40} {
+		t.Run(fmt.Sprintf("%d columns", width), func(t *testing.T) {
+			var selectedIDs []string
+			var target string
+			form := newForm(items, width, &selectedIDs, &target)
+			run(form, form.Init())
+			send(form, tea.WindowSizeMsg{Width: width, Height: 24})
+
+			view := form.View()
+			if got := strings.Count(view, "•"); got < len(items) {
+				t.Errorf("%d options visible, want %d:\n%s", got, len(items), view)
+			}
+			if !strings.Contains(view, "last-skill — Last") {
+				t.Errorf("the last option is hidden:\n%s", view)
+			}
+		})
 	}
 }
 

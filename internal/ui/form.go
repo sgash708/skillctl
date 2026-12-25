@@ -6,12 +6,23 @@ import (
 	"github.com/charmbracelet/huh"
 )
 
-// newForm builds the picker form. The user's answers are written to selectedIDs and target.
-func newForm(items []Item, selectedIDs *[]string, target *string) *huh.Form {
+// optionDecorationWidth is the number of columns huh puts before each option label ("┃ > • ").
+const optionDecorationWidth = 6
+
+// optionLabel builds the label of one option so that it fits on one line of a terminal that is
+// termWidth columns wide. The description is shortened first; the whole label is then limited too,
+// because a long ID can fill the line by itself.
+func optionLabel(it Item, termWidth int) string {
+	label := fmt.Sprintf("%s — %s", it.ID, truncateRunes(it.Description, maxOptionDescriptionRunes))
+	return truncateRunes(label, max(termWidth-optionDecorationWidth-1, 1)) // -1 for the ellipsis
+}
+
+// newForm builds the picker form for a terminal that is termWidth columns wide.
+// The user's answers are written to selectedIDs and target.
+func newForm(items []Item, termWidth int, selectedIDs *[]string, target *string) *huh.Form {
 	options := make([]huh.Option[string], 0, len(items))
 	for _, it := range items {
-		label := fmt.Sprintf("%s — %s", it.ID, truncateRunes(it.Description, maxOptionDescriptionRunes))
-		options = append(options, huh.NewOption(label, it.ID))
+		options = append(options, huh.NewOption(optionLabel(it, termWidth), it.ID))
 	}
 
 	return huh.NewForm(
