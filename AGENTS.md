@@ -20,6 +20,7 @@ skillctl is a Go CLI that imports skills from a GitHub repository into Claude Co
 ## Rules
 
 - Before you say a change works, run the `verify` skill ([.agents/skills/verify/SKILL.md](.agents/skills/verify/SKILL.md)). Unit tests use fakes, so they stay green when the real CLIs change their output.
+- Claude Code bundles another skill that is also named `verify`. If you started in a parent directory of this repository, ours is `skillctl:verify`, available once you have read a file here. The right one starts with "Verify skillctl". If you cannot load it, read the file above and follow it.
 - When you try `import` by hand, use that skill's sandbox. Outside it, `import` changes the user's own Claude Code and Codex settings.
 - Code comments and CLI messages are in English. `README.md` and `README.ja.md` say the same thing, so change them together.
 - Keep pull requests small, with one purpose each. Merging and releasing (pushing a `v*` tag) are the maintainer's.
