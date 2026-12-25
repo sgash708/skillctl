@@ -100,6 +100,15 @@ func TestScan(t *testing.T) {
 			},
 		},
 		{
+			name: "accepts CRLF line endings, including in a multi-line description",
+			setup: func(t *testing.T, root string) {
+				writeSkill(t, root, "crlf", "---\r\nname: crlf\r\ndescription: |-\r\n  first\r\n  second\r\n---\r\nbody\r\n")
+			},
+			want: []Skill{
+				{Name: "crlf", Description: "first\nsecond", Dir: "crlf"},
+			},
+		},
+		{
 			name: "errors if codex.dependencies.tools[].type is empty",
 			setup: func(t *testing.T, root string) {
 				writeSkill(t, root, "broken", "---\nname: broken\ndescription: test\ncodex:\n  dependencies:\n    tools:\n      - value: github\n---\n")

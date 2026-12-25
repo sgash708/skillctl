@@ -545,6 +545,34 @@ func TestCheck_UnreadableFileIsARealErrorNotStale(t *testing.T) {
 	}
 }
 
+func TestCheck_CRLFIsNotStale(t *testing.T) {
+	root := t.TempDir()
+	skills := []skillsrepo.Skill{
+		{Name: "my-skill", Description: "desc", Dir: "my-skill", DisableModelInvocation: true},
+	}
+	written, err := Write(root, testMeta, skills)
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if len(written) != 3 {
+		t.Fatalf("len(written) = %d, want 3 (got=%v)", len(written), written)
+	}
+	for _, path := range []string{marketplacePath(root), pluginPath(root, skills[0]), openAIYAMLPath(root, skills[0])} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "\n", "\r\n")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stale, err := Check(root, testMeta, skills)
+	if err != nil || len(stale) != 0 {
+		t.Fatalf("Check: stale = %v, err = %v, want none", stale, err)
+	}
+}
+
 func TestCheck_MissingManifests(t *testing.T) {
 	root := t.TempDir()
 	skills := sampleSkills()

@@ -165,7 +165,7 @@ func isLegacyOpenAIYAML(data []byte, s skillsrepo.Skill) bool {
 		return false
 	}
 	out, err := yaml.Marshal(y)
-	return err == nil && string(out) == strings.ReplaceAll(string(data), "\r\n", "\n")
+	return err == nil && sameText(data, out)
 }
 
 // isGeneratedOpenAIYAML reports whether data is a file that generate itself wrote.
@@ -178,7 +178,7 @@ func isGeneratedOpenAIYAML(data []byte) bool {
 		return false
 	}
 	out, err := yaml.Marshal(y)
-	return err == nil && string(out) == strings.ReplaceAll(string(data), "\r\n", "\n")
+	return err == nil && sameText(data, out)
 }
 
 func handWrittenConflictError(s skillsrepo.Skill) error {
@@ -284,6 +284,12 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 	return written, nil
 }
 
+// sameText compares a file on disk with generated content, ignoring CRLF line endings:
+// Git on Windows checks files out with CRLF by default, and that does not make them stale.
+func sameText(got, want []byte) bool {
+	return strings.ReplaceAll(string(got), "\r\n", "\n") == string(want)
+}
+
 func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {
 	var stale []string
 
@@ -298,7 +304,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	case err != nil:
 		return nil, err
-	case string(gotMPBytes) != string(append(wantMPBytes, '\n')):
+	case !sameText(gotMPBytes, append(wantMPBytes, '\n')):
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	}
 
@@ -314,7 +320,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		case err != nil:
 			return nil, err
-		case string(gotPMBytes) != string(append(wantPMBytes, '\n')):
+		case !sameText(gotPMBytes, append(wantPMBytes, '\n')):
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		}
 
@@ -342,7 +348,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			}
 			legacy := isLegacyOpenAIYAML(gotYBytes, s)
 			switch {
-			case string(gotYBytes) == string(wantYBytes):
+			case sameText(gotYBytes, wantYBytes):
 			case legacy && yaml.Unmarshal(gotYBytes, &OpenAIYAML{}) == nil:
 				// Written by an earlier version from the same settings, and readable: up to date
 			case legacy || isGeneratedOpenAIYAML(gotYBytes):
