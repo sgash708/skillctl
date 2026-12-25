@@ -97,7 +97,13 @@ func TestTruncateRunes(t *testing.T) {
 		{name: "below max is returned as is", s: "example-skill", max: 40, want: "example-skill"},
 		{name: "exactly max is returned as is (no ellipsis)", s: "0123456789", max: 10, want: "0123456789"},
 		{name: "one rune over max is truncated with an ellipsis", s: "01234567890", max: 10, want: "0123456789…"},
-		{name: "CJK characters are counted per rune (not broken per byte)", s: "\u3042\u3044\u3046\u3048\u304a\u304b\u304d\u304f\u3051\u3053\u3055", max: 10, want: "\u3042\u3044\u3046\u3048\u304a\u304b\u304d\u304f\u3051\u3053…"},
+		{name: "full-width characters count as two columns", s: "\u3042\u3044\u3046\u3048\u304a\u304b", max: 10, want: "\u3042\u3044\u3046\u3048\u304a…"},
+		{name: "full-width text of exactly max columns is returned as is", s: "\u3042\u3044\u3046\u3048\u304a", max: 10, want: "\u3042\u3044\u3046\u3048\u304a"},
+		{name: "a full-width character that would cross max is dropped whole", s: "a\u3042\u3044\u3046\u3048\u304a", max: 10, want: "a\u3042\u3044\u3046\u3048…"},
+		{name: "line breaks become a space", s: "first\nsecond\r\nthird", max: 40, want: "first second third"},
+		{name: "blank lines and indentation collapse into one space", s: "first\n\n  second", max: 40, want: "first second"},
+		{name: "a trailing line break does not cause an ellipsis", s: "0123456789\n", max: 10, want: "0123456789"},
+		{name: "text joined from several lines is truncated", s: "01234\n56789", max: 10, want: "01234 5678…"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

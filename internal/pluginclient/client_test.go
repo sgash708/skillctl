@@ -3,6 +3,8 @@ package pluginclient
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -306,6 +308,61 @@ func TestClient_Install_RunnerError(t *testing.T) {
 			_, _, err := c.Install(context.Background(), "example-skill@example-skills")
 			if err == nil {
 				t.Fatal("expected error, got nil")
+			}
+		})
+	}
+}
+
+func TestNormalizeMarketplaceSource(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "my-skills")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(base); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) }) // also lets Windows remove the temporary directory
+
+	tests := []struct {
+		name string
+		a, b string
+		same bool
+	}{
+		{name: "owner/repo and https URL", a: "octo/skills", b: "https://github.com/octo/skills", same: true},
+		{name: "owner/repo and https URL with .git", a: "octo/skills", b: "https://github.com/octo/skills.git", same: true},
+		{name: "https URL and scp-like SSH", a: "https://github.com/octo/skills", b: "git@github.com:octo/skills.git", same: true},
+		{name: "https URL and ssh URL", a: "https://github.com/octo/skills", b: "ssh://git@github.com/octo/skills.git", same: true},
+		{name: "https URL with a user name", a: "https://github.com/octo/skills", b: "https://me@github.com/octo/skills", same: true},
+		{name: "GitHub names ignore case", a: "Octo/Skills", b: "https://github.com/octo/skills", same: true},
+		{name: "relative and absolute path", a: "./my-skills", b: dir, same: true},
+		{name: "path with a trailing slash", a: "./my-skills/", b: dir, same: true},
+
+		{name: "another repository", a: "octo/skills", b: "https://github.com/octo/other", same: false},
+		{name: "another owner", a: "octo/skills", b: "https://github.com/evil/skills", same: false},
+		{name: "another host", a: "octo/skills", b: "https://example.com/octo/skills", same: false},
+		{name: "a host that only starts with github.com", a: "octo/skills", b: "https://github.com.example.com/octo/skills", same: false},
+		{name: "github.com in the user part", a: "octo/skills", b: "https://github.com@example.com/octo/skills", same: false},
+		{name: "github.com after ? (the host is example.com)", a: "octo/skills", b: "https://example.com?@github.com/octo/skills", same: false},
+		{name: "github.com after # (the host is example.com)", a: "octo/skills", b: "https://example.com#@github.com/octo/skills", same: false},
+		{name: "github.com after a backslash", a: "octo/skills", b: `https://example.com\@github.com/octo/skills`, same: false},
+		{name: "a letter that lowercases to ASCII in the host", a: "octo/skills", b: "https://gİthub.com/octo/skills", same: false},
+		{name: "a letter that lowercases to ASCII in the name", a: "octo/kit", b: "octo/\u212Ait", same: false},
+		{name: "https URL with a user name and a token", a: "octo/skills", b: "https://me:ghp_token@github.com/octo/skills", same: true},
+		{name: "github.com in the path", a: "octo/skills", b: "https://example.com/github.com/octo/skills", same: false},
+		{name: "case matters on other hosts", a: "https://example.com/Octo/skills", b: "https://example.com/octo/skills", same: false},
+		{name: "a directory and a repository", a: "./my-skills", b: "octo/my-skills", same: false},
+		{name: "a directory that no longer exists", a: "./my-skills", b: filepath.Join(base, "gone"), same: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, b := normalizeMarketplaceSource(tt.a), normalizeMarketplaceSource(tt.b)
+			if (a == b) != tt.same {
+				t.Errorf("%q -> %q, %q -> %q: same = %v, want %v", tt.a, a, tt.b, b, a == b, tt.same)
 			}
 		})
 	}
