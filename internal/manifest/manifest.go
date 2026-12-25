@@ -153,8 +153,14 @@ func openAIYAMLPath(root string, s skillsrepo.Skill) string {
 	return filepath.Join(root, s.Dir, "agents", "openai.yaml")
 }
 
-func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {
-	var written []string
+// Change is one file that Write wrote or removed.
+type Change struct {
+	Path    string // relative to the root
+	Removed bool
+}
+
+func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]Change, error) {
+	var changes []Change
 
 	mp := BuildMarketplace(meta, skills)
 	mpBytes, err := jsonMarshalIndent(mp, "", "  ")
@@ -168,7 +174,7 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 	if err := os.WriteFile(mpPath, append(mpBytes, '\n'), 0o644); err != nil {
 		return nil, err
 	}
-	written = append(written, ".claude-plugin/marketplace.json")
+	changes = append(changes, Change{Path: filepath.Join(".claude-plugin", "marketplace.json")})
 
 	for _, s := range skills {
 		pm := BuildPluginManifest(s)
@@ -183,7 +189,7 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 		if err := os.WriteFile(p, append(pmBytes, '\n'), 0o644); err != nil {
 			return nil, err
 		}
-		written = append(written, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
+		changes = append(changes, Change{Path: filepath.Join(s.Dir, ".claude-plugin", "plugin.json")})
 
 		oaiPath := openAIYAMLPath(root, s)
 		if y, ok := BuildOpenAIYAML(s); ok {
@@ -197,13 +203,15 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			if err := os.WriteFile(oaiPath, yBytes, 0o644); err != nil {
 				return nil, err
 			}
-			written = append(written, filepath.Join(s.Dir, "agents", "openai.yaml"))
-		} else if err := os.Remove(oaiPath); err != nil && !os.IsNotExist(err) {
+			changes = append(changes, Change{Path: filepath.Join(s.Dir, "agents", "openai.yaml")})
+		} else if err := os.Remove(oaiPath); err == nil {
+			changes = append(changes, Change{Path: filepath.Join(s.Dir, "agents", "openai.yaml"), Removed: true})
+		} else if !os.IsNotExist(err) {
 			return nil, err
 		}
 	}
 
-	return written, nil
+	return changes, nil
 }
 
 func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {

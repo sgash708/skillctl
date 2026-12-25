@@ -163,11 +163,11 @@ func TestWriteAndCheck_OpenAIYAML(t *testing.T) {
 	}
 	foundOpenAIYAML := false
 	for _, w := range written {
-		if w == filepath.Join("my-skill", "agents", "openai.yaml") {
+		if w.Path == filepath.Join("my-skill", "agents", "openai.yaml") {
 			foundOpenAIYAML = true
 		}
-		if w == filepath.Join("plain-skill", "agents", "openai.yaml") {
-			t.Errorf("plain-skill should not get agents/openai.yaml, but Write reported %q", w)
+		if w.Path == filepath.Join("plain-skill", "agents", "openai.yaml") {
+			t.Errorf("plain-skill should not get agents/openai.yaml, but Write reported %q", w.Path)
 		}
 	}
 	if !foundOpenAIYAML {
@@ -207,10 +207,17 @@ func TestWriteAndCheck_OpenAIYAML(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Write after disable-model-invocation removed: %v", err)
 	}
+	removed := Change{Path: filepath.Join("my-skill", "agents", "openai.yaml"), Removed: true}
+	foundRemoved := false
 	for _, w := range written2 {
-		if w == filepath.Join("my-skill", "agents", "openai.yaml") {
+		if w == removed {
+			foundRemoved = true
+		} else if w.Path == removed.Path {
 			t.Fatalf("agents/openai.yaml should not be reported as written once disable-model-invocation is removed, got %v", written2)
 		}
+	}
+	if !foundRemoved {
+		t.Fatalf("expected %+v to be reported, got %v", removed, written2)
 	}
 	if _, err := os.Stat(filepath.Join(root, "my-skill", "agents", "openai.yaml")); !os.IsNotExist(err) {
 		t.Fatalf("agents/openai.yaml should be removed once disable-model-invocation is removed, stat err = %v", err)
@@ -691,6 +698,10 @@ func TestWrite_PermissionErrors(t *testing.T) {
 }
 
 func TestMarshalIndentErrors(t *testing.T) {
+	write := func(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {
+		_, err := Write(root, meta, skills)
+		return nil, err
+	}
 	tests := []struct {
 		name       string
 		fn         func(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error)
@@ -699,13 +710,13 @@ func TestMarshalIndentErrors(t *testing.T) {
 	}{
 		{
 			name:       "Write marketplace error",
-			fn:         Write,
+			fn:         write,
 			failOnCall: 1,
 			desc:       "Expected Write to fail when jsonMarshalIndent errors, got nil",
 		},
 		{
 			name:       "Write loop error",
-			fn:         Write,
+			fn:         write,
 			failOnCall: 2,
 			desc:       "Expected Write to fail when jsonMarshalIndent errors in loop, got nil",
 		},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/sgash708/skillctl/internal/manifest"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +72,7 @@ func TestRunGenerate(t *testing.T) {
 			setup: func(t *testing.T, root string) {
 				writeSkillFixture(t, root, "example-skill")
 				// First write the manifests
-				if _, err := runGenerate(root, testMeta, false, false); err != nil {
+				if _, err := runGenerate(io.Discard, root, testMeta, false, false); err != nil {
 					t.Fatalf("initial write: %v", err)
 				}
 			},
@@ -173,7 +174,7 @@ func TestRunGenerate(t *testing.T) {
 				testRoot = filepath.Join(root, "does-not-exist")
 			}
 
-			stale, err := runGenerate(testRoot, testMeta, tt.check, tt.strict)
+			stale, err := runGenerate(io.Discard, testRoot, testMeta, tt.check, tt.strict)
 
 			if tt.wantErr && err == nil {
 				t.Errorf("runGenerate: wanted error, got none")
@@ -236,7 +237,7 @@ func TestNewGenerateCmd(t *testing.T) {
 			setup: func(t *testing.T, root string) {
 				writeSkillFixture(t, root, "test-skill")
 				// First write the manifests
-				if _, err := runGenerate(root, testMeta, false, false); err != nil {
+				if _, err := runGenerate(io.Discard, root, testMeta, false, false); err != nil {
 					t.Fatalf("initial write: %v", err)
 				}
 			},
@@ -502,5 +503,40 @@ func TestNewGenerateCmd_StrictFlag(t *testing.T) {
 		if !strict && err != nil {
 			t.Errorf("without --strict: %v", err)
 		}
+	}
+}
+
+func TestNewGenerateCmd_ReportsResult(t *testing.T) {
+	root := t.TempDir()
+	skillMD := filepath.Join(root, "example-skill", "SKILL.md")
+	writeSkillFixture(t, root, "example-skill")
+	if err := os.WriteFile(skillMD, []byte("---\nname: example-skill\ndescription: d\ndisable-model-invocation: true\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		out := &bytes.Buffer{}
+		cmd := newGenerateCmd()
+		cmd.SetArgs(append([]string{root, "--owner", "example-org"}, args...))
+		cmd.SetOut(out)
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		return out.String()
+	}
+	marketplace := filepath.Join(root, ".claude-plugin", "marketplace.json")
+	plugin := filepath.Join(root, "example-skill", ".claude-plugin", "plugin.json")
+	openAI := filepath.Join(root, "example-skill", "agents", "openai.yaml")
+
+	if got, want := run(), "wrote "+marketplace+"\nwrote "+plugin+"\nwrote "+openAI+"\n"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+	if got, want := run("--check"), "Generated files are up to date.\n"; got != want {
+		t.Errorf("--check output = %q, want %q", got, want)
+	}
+
+	writeSkillFixture(t, root, "example-skill") // without disable-model-invocation
+	if got, want := run(), "wrote "+marketplace+"\nwrote "+plugin+"\nremoved "+openAI+"\n"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
 	}
 }
