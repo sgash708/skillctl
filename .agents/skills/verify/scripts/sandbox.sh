@@ -5,8 +5,8 @@
 #   env_file=$(.agents/skills/verify/scripts/sandbox.sh)
 #   . "$env_file"
 #
-# HOME, CLAUDE_CONFIG_DIR and CODEX_HOME point into the sandbox, so installs never reach the
-# real Claude Code / Codex settings.
+# HOME, CLAUDE_CONFIG_DIR and CODEX_HOME point into the sandbox, and other CLAUDE_*, CODEX_* and
+# XDG_* variables are cleared, so installs never reach the real Claude Code / Codex settings.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd -P)
@@ -38,9 +38,11 @@ chmod +x "$sandbox/bin/gh"
 {
   printf 'export SANDBOX=%q\n' "$sandbox"
   cat <<'ENV'
+# Drop inherited settings first: some, such as CLAUDE_CODE_PLUGIN_CACHE_DIR, move writes elsewhere.
+for name in $(env | sed -nE 's/^((CLAUDE|CODEX|XDG)_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$name"; done
+unset SKILLCTL_REPO
 export HOME="$SANDBOX/home" CLAUDE_CONFIG_DIR="$SANDBOX/claude" CODEX_HOME="$SANDBOX/codex"
 export PATH="$SANDBOX/bin:$PATH"
-unset SKILLCTL_REPO
 cd "$SANDBOX"
 ENV
 } >"$sandbox/env.sh"

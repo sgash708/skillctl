@@ -33,7 +33,7 @@ It builds the working tree and prints the path of an env file. Start **every** l
 . /path/printed/above/env.sh && skillctl --version
 ```
 
-Loading it moves to `$SANDBOX` and points `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` into it. Never run `import` without it: that would change the user's real settings. After changing the code, create a new sandbox.
+Loading it moves to `$SANDBOX` and points `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` into it. It also clears other `CLAUDE_*`, `CODEX_*` and `XDG_*` variables. Never run `import` without it: that would change the user's real settings. After changing the code, create a new sandbox.
 
 `$SANDBOX/my-skills` holds two skills, `hello` and `bye`, with no manifests yet.
 
@@ -80,12 +80,12 @@ tmux -L verify send-keys -t v Enter; sleep 5; tmux -L verify capture-pane -pt v 
 tmux -L verify kill-server
 ```
 
-**As a first-time user.** Try the mistakes your change is near: a skill name that does not exist, no `--repo`, only one of the two CLIs installed, a second run of the same command, an empty repository. Judge the output with [product.md](../../docs/product.md). For file writes, external commands and text from a repository, also check [threat-model.md](../../docs/threat-model.md).
+**As a first-time user.** Try the mistakes your change is near: a skill name that does not exist, no `--repo`, only one of the two CLIs installed, a second run of the same command, an empty repository. Judge the output with `.agents/docs/product.md`. For file writes, external commands and text from a repository, also check `.agents/docs/threat-model.md`. Both paths are from the repository root.
 
 ## 4. Clean up and report
 
 ```bash
-rm -rf "$SANDBOX"
+rm -rf "${SANDBOX:?}"
 ```
 
 Report what you ran, what you saw, and what you did not check. Two things are never covered here: the real GitHub API, because `gh` is a stand-in, and any OS other than this one. If a CLI could not be installed, say that its target is unverified.
