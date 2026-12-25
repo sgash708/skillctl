@@ -10,7 +10,6 @@ import (
 )
 
 func TestFetch_ErrorsSayWhatToDo(t *testing.T) {
-	const byName = "skillctl import <skill>... --repo example-org/skills"
 	tests := []struct {
 		name   string
 		runner fakeRunner
@@ -19,12 +18,12 @@ func TestFetch_ErrorsSayWhatToDo(t *testing.T) {
 		{
 			name:   "gh is not installed",
 			runner: fakeRunner{err: &exec.Error{Name: "gh", Err: exec.ErrNotFound}},
-			want:   []string{"not found in PATH", "https://cli.github.com", byName},
+			want:   []string{"not found in PATH", "https://cli.github.com", WithoutList},
 		},
 		{
 			name:   "gh is not logged in",
 			runner: fakeRunner{res: pluginclient.Result{ExitCode: 4, Stderr: "To get started with GitHub CLI, please run:  gh auth login"}},
-			want:   []string{"not logged in", "gh auth login", byName},
+			want:   []string{"not logged in", "gh auth login", WithoutList},
 		},
 		{
 			name:   "no repository or no marketplace.json",

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -581,6 +583,16 @@ func TestRunImportCmd(t *testing.T) {
 			wantNoCallsContaining: "marketplace add",
 		},
 		{
+			name:   "interactive mode: repository without skills",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{ghAPIKey: mustGhAPIResult(nil)},
+			},
+			picker:                fakePicker{err: errors.New("the list must not be shown")},
+			wantErrSubstr:         "example-org/skills has no skills to import",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
 			name:   "interactive mode: no terminal",
 			target: "both",
 			runner: importCmdFakeRunner{
@@ -588,8 +600,8 @@ func TestRunImportCmd(t *testing.T) {
 					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
 				},
 			},
-			picker:                fakePicker{err: errors.New("could not open a new TTY")},
-			wantErrSubstr:         "skillctl import <skill>... --repo example-org/skills",
+			picker:                fakePicker{err: fmt.Errorf("picker: %w", &fs.PathError{Op: "open", Path: "CONIN$", Err: errors.New("no terminal")})},
+			wantErrSubstr:         "needs a terminal; name the skills instead",
 			wantNoCallsContaining: "marketplace add",
 		},
 		{
