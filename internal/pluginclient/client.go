@@ -48,9 +48,12 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 	if err != nil {
 		return fmt.Errorf("%s: marketplace list: %w", c.Tool.Name(), err)
 	}
+	if listRes.ExitCode != 0 {
+		return fmt.Errorf("%s: marketplace list failed (exit %d): %s", c.Tool.Name(), listRes.ExitCode, listRes.output())
+	}
 	entries, err := c.Tool.ParseMarketplaceEntries(listRes.Stdout)
 	if err != nil {
-		return fmt.Errorf("%s: parse marketplace list: %w", c.Tool.Name(), err)
+		return fmt.Errorf("%s: marketplace list did not return the expected JSON (%w): %s", c.Tool.Name(), err, listRes.output())
 	}
 	for _, e := range entries {
 		if e.Name != marketplaceName {
@@ -72,7 +75,7 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 		return fmt.Errorf("%s: marketplace add: %w", c.Tool.Name(), err)
 	}
 	if addRes.ExitCode != 0 {
-		return fmt.Errorf("%s: marketplace add failed (exit %d): %s", c.Tool.Name(), addRes.ExitCode, addRes.Stderr)
+		return fmt.Errorf("%s: marketplace add failed (exit %d): %s", c.Tool.Name(), addRes.ExitCode, addRes.output())
 	}
 
 	// The tool registers the marketplace under the name in its marketplace.json, which may not be the
@@ -105,7 +108,45 @@ func (c *Client) checkMarketplaceName(entries []MarketplaceEntry, marketplaceNam
 	return fmt.Errorf("%s: the marketplace at %s is named %q, not %q; run the command again with --marketplace %s", c.Tool.Name(), source, other, marketplaceName, other)
 }
 
+// Install installs pluginID ("<plugin>@<marketplace>"). The CLIs look plugins up in a local copy of
+// the marketplace, which does not know skills published after it was registered. So when the install
+// is refused, Install refreshes that copy and tries once more.
 func (c *Client) Install(ctx context.Context, pluginID string) (bool, string, error) {
+	ok, msg, err := c.install(ctx, pluginID)
+	if ok || err != nil {
+		return ok, msg, err
+	}
+	marketplaceName := pluginID[strings.LastIndex(pluginID, "@")+1:]
+	res, updateErr := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.MarketplaceUpdateArgs(marketplaceName)...)
+	if updateErr == nil && res.ExitCode == 0 {
+		return c.install(ctx, pluginID)
+	}
+	if reason := refreshFailure(res, updateErr); reason != "" {
+		msg = fmt.Sprintf("%s\nThe marketplace could not be refreshed either, so the skill list may be out of date: %s", strings.TrimSpace(msg), reason)
+	}
+	return ok, msg, err
+}
+
+// refreshFailure returns why a marketplace could not be refreshed, or "" if that is expected: Codex
+// reads a local marketplace in place and refuses to refresh it.
+func refreshFailure(res Result, err error) string {
+	if err != nil {
+		return err.Error()
+	}
+	reason := strings.TrimSpace(res.Stderr)
+	if reason == "" {
+		reason = strings.TrimSpace(res.Stdout)
+	}
+	if strings.Contains(reason, "not configured as a Git marketplace") {
+		return ""
+	}
+	if reason == "" {
+		return fmt.Sprintf("exit code %d", res.ExitCode)
+	}
+	return reason
+}
+
+func (c *Client) install(ctx context.Context, pluginID string) (bool, string, error) {
 	res, err := c.Runner.Run(ctx, c.Tool.Name(), c.Tool.InstallArgs(pluginID)...)
 	if err != nil {
 		return false, "", fmt.Errorf("%s: install: %w", c.Tool.Name(), err)

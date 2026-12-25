@@ -1,11 +1,15 @@
 package pluginclient
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 type Tool interface {
 	Name() string
 	MarketplaceListArgs() []string
 	MarketplaceAddArgs(source string) []string
+	MarketplaceUpdateArgs(name string) []string
 	InstallArgs(pluginID string) []string
 	ParseMarketplaceEntries(stdout string) ([]MarketplaceEntry, error)
 	ParseInstallResult(res Result) (ok bool, message string, err error)
@@ -32,6 +36,10 @@ func (ClaudeTool) MarketplaceListArgs() []string {
 
 func (ClaudeTool) MarketplaceAddArgs(source string) []string {
 	return []string{"plugin", "marketplace", "add", source}
+}
+
+func (ClaudeTool) MarketplaceUpdateArgs(name string) []string {
+	return []string{"plugin", "marketplace", "update", name}
 }
 
 func (ClaudeTool) InstallArgs(pluginID string) []string {
@@ -68,7 +76,12 @@ func (ClaudeTool) ParseInstallResult(res Result) (bool, string, error) {
 		Message string `json:"message"`
 	}
 	if err := json.Unmarshal([]byte(res.Stdout), &payload); err != nil {
-		return false, "", err
+		// claude does not always answer in JSON (for example, a version without `--json` prints a usage error
+		// to stderr), so show what it said instead of only the parse error.
+		if res.ExitCode != 0 {
+			return false, "", fmt.Errorf("claude: install failed (exit %d): %s", res.ExitCode, res.output())
+		}
+		return false, "", fmt.Errorf("claude: install did not return the expected JSON (%w): %s", err, res.output())
 	}
 	return payload.Outcome == "ok", payload.Message, nil
 }
@@ -85,6 +98,10 @@ func (CodexTool) MarketplaceListArgs() []string {
 
 func (CodexTool) MarketplaceAddArgs(source string) []string {
 	return []string{"plugin", "marketplace", "add", source, "--json"}
+}
+
+func (CodexTool) MarketplaceUpdateArgs(name string) []string {
+	return []string{"plugin", "marketplace", "upgrade", name}
 }
 
 func (CodexTool) InstallArgs(pluginID string) []string {
@@ -112,7 +129,7 @@ func (CodexTool) ParseMarketplaceEntries(stdout string) ([]MarketplaceEntry, err
 
 func (CodexTool) ParseInstallResult(res Result) (bool, string, error) {
 	if res.ExitCode != 0 {
-		return false, res.Stderr, nil
+		return false, res.output(), nil
 	}
 	return true, res.Stdout, nil
 }
