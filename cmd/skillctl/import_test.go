@@ -22,11 +22,12 @@ type stubTool struct {
 	name string
 }
 
-func (s stubTool) Name() string                        { return s.name }
-func (stubTool) MarketplaceListArgs() []string         { return nil }
-func (stubTool) MarketplaceAddArgs(string) []string    { return nil }
-func (stubTool) MarketplaceUpdateArgs(string) []string { return []string{"update"} }
-func (stubTool) InstallArgs(id string) []string        { return []string{id} }
+func (s stubTool) Name() string                                { return s.name }
+func (stubTool) MarketplaceListArgs() []string                 { return nil }
+func (stubTool) MarketplaceAddArgs(string) []string            { return nil }
+func (stubTool) MarketplaceUpdateArgs(string) []string         { return []string{"update"} }
+func (stubTool) UpdateNote(pluginclient.Result, string) string { return "" }
+func (stubTool) InstallArgs(id string) []string                { return []string{id} }
 func (stubTool) ParseMarketplaceEntries(string) ([]pluginclient.MarketplaceEntry, error) {
 	return []pluginclient.MarketplaceEntry{{Name: "skills"}}, nil
 }
