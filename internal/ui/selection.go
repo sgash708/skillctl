@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 type Item struct {
@@ -12,23 +13,24 @@ type Item struct {
 	Description string
 }
 
-// maxOptionDescriptionRunes is the target length for a description that fits on one option line.
+// maxOptionDescriptionRunes is the target width, in terminal columns, for a description that fits
+// on one option line. Full-width characters such as Japanese take two columns each.
 // huh's MultiSelect computes the viewport height assuming "one option = one line"
 // (m.viewport.Height = len(options)), so joining the full description wraps it into
 // multiple lines, the option count no longer matches the visible range, and scrolling stops working.
-// Truncating to a length that fits on one line makes this assumption hold.
+// Truncating to a width that fits on one line makes this assumption hold.
 const maxOptionDescriptionRunes = 40
 
-// truncateRunes puts s on a single line and truncates it to at most max runes.
+// truncateRunes puts s on a single line and truncates it to at most max terminal columns,
+// plus an ellipsis when something was cut.
 // Runs of whitespace, including line breaks, become one space, because a line break in an
 // option breaks the "one option = one line" assumption just like wrapping does.
 func truncateRunes(s string, max int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) <= max {
+	if ansi.StringWidth(s) <= max {
 		return s
 	}
-	r := []rune(s)
-	return string(r[:max]) + "…"
+	return ansi.Truncate(s, max, "") + "…"
 }
 
 type Selection struct {

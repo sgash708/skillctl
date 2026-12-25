@@ -6,12 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sgash708/skillctl/internal/skillsrepo"
 	"gopkg.in/yaml.v3"
 )
-
-const PluginVersion = "0.0.0"
 
 // Meta represents the marketplace name and owner written to marketplace.json.
 type Meta struct {
@@ -22,11 +21,13 @@ type Meta struct {
 var jsonMarshalIndent = json.MarshalIndent
 var yamlMarshal = yaml.Marshal
 
+// Plugin deliberately has no version. Claude Code installs an update only when the version changes,
+// so a fixed one would keep users on the first copy they installed. Without it, Claude Code uses the
+// git commit of the skill repository.
 type Plugin struct {
 	Name        string `json:"name"`
 	Source      string `json:"source"`
 	Description string `json:"description"`
-	Version     string `json:"version"`
 }
 
 type Owner struct {
@@ -39,10 +40,10 @@ type Marketplace struct {
 	Plugins []Plugin `json:"plugins"`
 }
 
+// PluginManifest has no version for the same reason as Plugin.
 type PluginManifest struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Version     string `json:"version"`
 }
 
 // OpenAIYAML represents the contents of agents/openai.yaml for Codex.
@@ -127,7 +128,6 @@ func BuildMarketplace(meta Meta, skills []skillsrepo.Skill) Marketplace {
 			Name:        s.Name,
 			Source:      "./" + s.Dir,
 			Description: s.Description,
-			Version:     PluginVersion,
 		})
 	}
 	return Marketplace{
@@ -138,7 +138,7 @@ func BuildMarketplace(meta Meta, skills []skillsrepo.Skill) Marketplace {
 }
 
 func BuildPluginManifest(s skillsrepo.Skill) PluginManifest {
-	return PluginManifest{Name: s.Name, Description: s.Description, Version: PluginVersion}
+	return PluginManifest{Name: s.Name, Description: s.Description}
 }
 
 func marketplacePath(root string) string {
@@ -206,6 +206,12 @@ func Write(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 	return written, nil
 }
 
+// sameText compares a file on disk with generated content, ignoring CRLF line endings:
+// Git on Windows checks files out with CRLF by default, and that does not make them stale.
+func sameText(got, want []byte) bool {
+	return strings.ReplaceAll(string(got), "\r\n", "\n") == string(want)
+}
+
 func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) {
 	var stale []string
 
@@ -220,7 +226,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	case err != nil:
 		return nil, err
-	case string(gotMPBytes) != string(append(wantMPBytes, '\n')):
+	case !sameText(gotMPBytes, append(wantMPBytes, '\n')):
 		stale = append(stale, ".claude-plugin/marketplace.json")
 	}
 
@@ -236,7 +242,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		case err != nil:
 			return nil, err
-		case string(gotPMBytes) != string(append(wantPMBytes, '\n')):
+		case !sameText(gotPMBytes, append(wantPMBytes, '\n')):
 			stale = append(stale, filepath.Join(s.Dir, ".claude-plugin", "plugin.json"))
 		}
 
@@ -260,7 +266,7 @@ func Check(root string, meta Meta, skills []skillsrepo.Skill) ([]string, error) 
 			if err != nil {
 				return nil, err
 			}
-			if string(gotYBytes) != string(wantYBytes) {
+			if !sameText(gotYBytes, wantYBytes) {
 				stale = append(stale, filepath.Join(s.Dir, "agents", "openai.yaml"))
 			}
 		}
