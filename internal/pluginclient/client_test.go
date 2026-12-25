@@ -169,10 +169,24 @@ func TestClient_EnsureMarketplace_ParseFails(t *testing.T) {
 			c := NewClient(tool, fr)
 
 			err := c.EnsureMarketplace(context.Background(), "example-skills", "https://example.com/skills")
-			if err == nil {
-				t.Fatal("expected error, got nil")
+			if err == nil || !strings.Contains(err.Error(), "invalid json") {
+				t.Fatalf("err = %v, want containing what claude printed", err)
 			}
 		})
+	}
+}
+
+func TestClient_EnsureMarketplace_ListExitCodeNonZero(t *testing.T) {
+	tool := ClaudeTool{}
+	fr := &fakeRunner{
+		results: map[string]Result{
+			"claude " + joinArgs(tool.MarketplaceListArgs()): {ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
+		},
+	}
+
+	err := NewClient(tool, fr).EnsureMarketplace(context.Background(), "example-skills", "https://example.com/skills")
+	if err == nil || !strings.Contains(err.Error(), "marketplace list failed (exit 1): error: unknown option '--json'") {
+		t.Fatalf("err = %v, want the exit code and stderr", err)
 	}
 }
 

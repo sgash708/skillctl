@@ -2,6 +2,7 @@ package pluginclient
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -110,11 +111,12 @@ func TestClaudeTool_ParseMarketplaceEntries(t *testing.T) {
 
 func TestClaudeTool_ParseInstallResult(t *testing.T) {
 	tests := []struct {
-		name    string
-		res     Result
-		wantOK  bool
-		wantMsg string
-		wantErr bool
+		name       string
+		res        Result
+		wantOK     bool
+		wantMsg    string
+		wantErrHas []string
+		wantErrNot string
 	}{
 		{
 			name:    "success",
@@ -135,18 +137,32 @@ func TestClaudeTool_ParseInstallResult(t *testing.T) {
 			wantMsg: "Plugin not found",
 		},
 		{
-			name:    "invalid JSON",
-			res:     Result{ExitCode: 0, Stdout: "not json"},
-			wantErr: true,
+			name:       "exit 0 without JSON shows what claude printed",
+			res:        Result{ExitCode: 0, Stdout: "not json"},
+			wantErrHas: []string{"did not return the expected JSON", "not json"},
+		},
+		{
+			name:       "failure without JSON shows the exit code and stderr, not the parse error",
+			res:        Result{ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
+			wantErrHas: []string{"exit 1", "error: unknown option '--json'"},
+			wantErrNot: "unexpected end of JSON input",
 		},
 	}
 	c := ClaudeTool{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ok, msg, err := c.ParseInstallResult(tt.res)
-			if tt.wantErr {
+			if len(tt.wantErrHas) > 0 {
 				if err == nil {
 					t.Fatal("expected error, got nil")
+				}
+				for _, want := range tt.wantErrHas {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("err = %q, want containing %q", err, want)
+					}
+				}
+				if tt.wantErrNot != "" && strings.Contains(err.Error(), tt.wantErrNot) {
+					t.Errorf("err = %q, want not containing %q", err, tt.wantErrNot)
 				}
 				return
 			}
