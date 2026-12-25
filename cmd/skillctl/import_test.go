@@ -797,13 +797,25 @@ func TestParseRepo(t *testing.T) {
 }
 
 func TestRunImportCmd_InvalidRepo(t *testing.T) {
-	runner := &importCmdFakeRunner{}
-	var stdout, stderr bytes.Buffer
-	err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, "", "", "", &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "invalid --repo") {
-		t.Fatalf("err = %v, want containing %q", err, "invalid --repo")
+	tests := []struct {
+		name    string
+		repo    string
+		wantErr string
+	}{
+		{name: "missing", repo: "", wantErr: "--repo is required"},
+		{name: "not owner/name", repo: "skills", wantErr: `invalid --repo "skills" (want owner/name)`},
 	}
-	if len(runner.calls) != 0 {
-		t.Errorf("runner must not be called, got %v", runner.calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runner := &importCmdFakeRunner{}
+			var stdout, stderr bytes.Buffer
+			err := runImportCmd(context.Background(), runner, nil, []string{"x"}, "both", true, tt.repo, "", "", &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if len(runner.calls) != 0 {
+				t.Errorf("runner must not be called, got %v", runner.calls)
+			}
+		})
 	}
 }
