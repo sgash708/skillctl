@@ -232,7 +232,7 @@ func TestTargetsFor(t *testing.T) {
 		{name: "claude only", target: "claude", want: []string{"claude"}},
 		{name: "codex only", target: "codex", want: []string{"codex"}},
 		{name: "both (explicit)", target: "both", want: []string{"claude", "codex"}},
-		{name: "no --target means both", target: "", want: []string{"claude", "codex"}},
+		{name: "auto covers both", target: "auto", want: []string{"claude", "codex"}},
 	}
 
 	for _, tt := range tests {
@@ -428,7 +428,7 @@ func TestRunImportCmd(t *testing.T) {
 			wantNoCallsContaining: "plugin",
 		},
 		{
-			name: "no --target with only claude available on PATH imports into claude and says that codex was left out",
+			name: "--target auto (the default) with only claude available on PATH imports into claude and says that codex was left out",
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", claudeTool.MarketplaceListArgs()):               {ExitCode: 0, Stdout: `[{"name":"skills"}]`},
@@ -439,7 +439,7 @@ func TestRunImportCmd(t *testing.T) {
 				},
 			},
 			args:                  []string{"example-skill"},
-			target:                "",
+			target:                "auto",
 			yes:                   true,
 			wantStdoutIs:          strPtr("[OK] example-skill -> claude: ok\n"),
 			wantStderrIs:          strPtr("note: the codex CLI was not found in PATH (or `codex --version` failed); importing into claude only\n"),
@@ -471,6 +471,15 @@ func TestRunImportCmd(t *testing.T) {
 			target:        "cluade", // typo
 			yes:           true,
 			wantErrSubstr: `invalid --target "cluade"`,
+			wantStdoutIs:  strPtr(""),
+			wantNoCalls:   true,
+		},
+		{
+			name:          "empty --target is rejected, not treated as the default",
+			args:          []string{"example-skill"},
+			target:        "",
+			yes:           true,
+			wantErrSubstr: `invalid --target ""`,
 			wantStdoutIs:  strPtr(""),
 			wantNoCalls:   true,
 		},
@@ -561,7 +570,7 @@ func TestRunImportCmd(t *testing.T) {
 				},
 			},
 			picker:                fakePicker{ids: []string{"example-skill"}, target: "both"},
-			wantErrSubstr:         "the codex CLI was not found in PATH",
+			wantErrSubstr:         "nothing was imported. Install it, or run the command again and choose claude as the import target",
 			wantStdoutIs:          strPtr(""),
 			wantNoCallsContaining: "claude plugin",
 		},
@@ -719,7 +728,7 @@ func TestNewImportCmd_Properties(t *testing.T) {
 		flagName    string
 		wantDefault string
 	}{
-		{name: "target flag defaults to empty (every CLI in PATH)", flagName: "target", wantDefault: ""},
+		{name: "target flag defaults to auto", flagName: "target", wantDefault: "auto"},
 		{name: "repo flag defaults to empty", flagName: "repo", wantDefault: ""},
 		{name: "marketplace flag defaults to empty", flagName: "marketplace", wantDefault: ""},
 		{name: "source flag defaults to empty", flagName: "source", wantDefault: ""},

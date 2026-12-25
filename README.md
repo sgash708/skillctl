@@ -42,7 +42,7 @@ skillctl import <skill>... --repo owner/skills --target claude|codex|both --yes
 | Flag | Description |
 | --- | --- |
 | `--repo` | GitHub repository that hosts the skills, as `owner/name`. Can also be set with the `SKILLCTL_REPO` environment variable. |
-| `--target` | `claude`, `codex`, or `both`. Defaults to whichever of the two CLIs is on `PATH`. With `both`, it is an error if either is missing. |
+| `--target` | `claude`, `codex`, `both`, or `auto` (default). `auto` uses whichever of the two CLIs is on `PATH`. With `both`, it is an error if either is missing. |
 | `--marketplace` | Marketplace name. Must match `generate --name`. Defaults to the repository name. |
 | `--source` | Marketplace source. Defaults to `https://github.com/<repo>`. A local directory path also works, which is handy while developing a skill repository. |
 | `-y`, `--yes` | Non-interactive mode. Requires at least one skill name. |
