@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 type Client struct {
@@ -20,14 +21,18 @@ func NewClient(tool Tool, runner Runner) *Client {
 // githubSource matches the notations for a repository on github.com that claude and codex accept:
 // owner/repo, https://, ssh:// and git@github.com:. A bare "a/b" is always a GitHub repository to them, even
 // if a directory of that name exists; "." is not allowed in owner, so "./dir" and "../dir" do not match.
-var githubSource = regexp.MustCompile(`^(?:https://(?:[^/@]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)?([a-z0-9_-]+/[a-z0-9._-]+)$`)
+// The user part allows only plain characters: "?", "#" or "\\" there would end the host name, so in
+// "https://example.com?@github.com/a/b" the host is example.com.
+var githubSource = regexp.MustCompile(`^(?:https://(?:[a-z0-9._:-]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)?([a-z0-9_-]+/[a-z0-9._-]+)$`)
 
 // normalizeMarketplaceSource makes sources comparable while ignoring notation differences: a trailing "/" or
 // ".git", the ways to write the same GitHub repository, and relative paths or symlinks to the same directory.
 func normalizeMarketplaceSource(s string) string {
 	trimmed := strings.TrimSuffix(strings.TrimSuffix(s, "/"), ".git")
-	// GitHub ignores case in owner and repository names.
-	if m := githubSource.FindStringSubmatch(strings.ToLower(trimmed)); m != nil {
+	// GitHub ignores case in owner and repository names. Non-ASCII values are left out because ToLower turns
+	// some letters into ASCII ones ("İ" into "i"), which would make another host look like github.com.
+	isASCII := strings.IndexFunc(trimmed, func(r rune) bool { return r > unicode.MaxASCII }) < 0
+	if m := githubSource.FindStringSubmatch(strings.ToLower(trimmed)); m != nil && isASCII {
 		return "https://github.com/" + m[1]
 	}
 	// The CLIs register a local directory by its absolute path.
