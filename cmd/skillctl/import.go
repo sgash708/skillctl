@@ -14,6 +14,9 @@ import (
 
 // parseRepo splits a GitHub repository spec in "owner/name" form into owner and name.
 func parseRepo(repo string) (owner, name string, err error) {
+	if repo == "" {
+		return "", "", fmt.Errorf("--repo is required: pass the GitHub repository that hosts the skills as --repo owner/name, or set SKILLCTL_REPO")
+	}
 	parts := strings.Split(repo, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return "", "", fmt.Errorf("invalid --repo %q (want owner/name)", repo)
