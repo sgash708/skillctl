@@ -247,7 +247,8 @@ func checkAssetsDir(skillDir, skillRelDir string) error {
 
 func parseFrontmatter(raw []byte) (frontmatter, error) {
 	const delim = "---"
-	lines := strings.Split(string(raw), "\n")
+	// Git on Windows checks files out with CRLF by default.
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
 	if len(lines) == 0 || lines[0] != delim {
 		return frontmatter{}, fmt.Errorf("missing frontmatter delimiter")
 	}
