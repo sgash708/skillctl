@@ -48,9 +48,12 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 	if err != nil {
 		return fmt.Errorf("%s: marketplace list: %w", c.Tool.Name(), err)
 	}
+	if listRes.ExitCode != 0 {
+		return fmt.Errorf("%s: marketplace list failed (exit %d): %s", c.Tool.Name(), listRes.ExitCode, listRes.output())
+	}
 	entries, err := c.Tool.ParseMarketplaceEntries(listRes.Stdout)
 	if err != nil {
-		return fmt.Errorf("%s: parse marketplace list: %w", c.Tool.Name(), err)
+		return fmt.Errorf("%s: marketplace list did not return the expected JSON (%w): %s", c.Tool.Name(), err, listRes.output())
 	}
 	for _, e := range entries {
 		if e.Name != marketplaceName {
@@ -72,7 +75,7 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 		return fmt.Errorf("%s: marketplace add: %w", c.Tool.Name(), err)
 	}
 	if addRes.ExitCode != 0 {
-		return fmt.Errorf("%s: marketplace add failed (exit %d): %s", c.Tool.Name(), addRes.ExitCode, addRes.Stderr)
+		return fmt.Errorf("%s: marketplace add failed (exit %d): %s", c.Tool.Name(), addRes.ExitCode, addRes.output())
 	}
 
 	// The tool registers the marketplace under the name in its marketplace.json, which may not be the

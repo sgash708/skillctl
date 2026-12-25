@@ -59,3 +59,27 @@ func TestExecRunner_Run(t *testing.T) {
 		})
 	}
 }
+
+func TestResult_output(t *testing.T) {
+	tests := []struct {
+		name string
+		res  Result
+		want string
+	}{
+		{name: "prefers stderr", res: Result{Stdout: "out", Stderr: "err\n"}, want: "err"},
+		{name: "falls back to stdout when stderr is blank", res: Result{Stdout: "out\n", Stderr: "\n"}, want: "out"},
+		{
+			name: "suggests an update when the CLI does not know a flag",
+			res:  Result{ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
+			want: "error: unknown option '--json'\nThis CLI may be too old for skillctl. Update it and try again.",
+		},
+		{name: "says so when nothing was printed", res: Result{}, want: "(no output)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.res.output(); got != tt.want {
+				t.Errorf("output() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
