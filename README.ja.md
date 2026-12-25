@@ -92,6 +92,8 @@ description: Review a diff for correctness bugs
 
 Codex用の`agents/openai.yaml`は、frontmatterに`disable-model-invocation: true`か`codex:`セクションを書くと生成される。`codex:`には`display_name`・`short_description`・`icon_small`・`icon_large`・`brand_color`・`default_prompt`・`dependencies.tools`を書ける([Codex skills docs](https://developers.openai.com/codex/skills))。`icon_small`/`icon_large`はskillディレクトリからの相対パス(`./assets/icon.png`など)。
 
+`agents/openai.yaml`を手で書いてもよい。frontmatterにどちらの設定も書かなければ、`generate`はそのファイルを残す。手書きのファイルと設定が両方あるときは、何も変更せずに止まる。
+
 オプション:
 
 - `--check`: 書き込まず、生成物が古ければ非0で終了する。CIで使う
