@@ -7,14 +7,14 @@ package ui
 import "fmt"
 
 type Picker interface {
-	Pick(items []Item) (selectedIDs []string, target string, err error)
+	// Pick asks which items to import. It asks for the target only when target is empty.
+	Pick(items []Item, target string) (selectedIDs []string, chosenTarget string, err error)
 }
 
 type HuhPicker struct{}
 
-func (HuhPicker) Pick(items []Item) ([]string, string, error) {
+func (HuhPicker) Pick(items []Item, target string) ([]string, string, error) {
 	var selectedIDs []string
-	var target string
 
 	if err := newForm(items, &selectedIDs, &target).Run(); err != nil {
 		return nil, "", fmt.Errorf("ui: picker: %w", err)
