@@ -127,7 +127,7 @@ To generate Codex's `agents/openai.yaml`, add `disable-model-invocation: true` o
 
 Options:
 
-- `--check` writes nothing and exits non-zero when generated files are stale. Run it in CI.
+- `--check` writes nothing and exits non-zero when generated files are stale. Run it in CI. Use the same version of skillctl in CI and on your machine: a different version can generate different files, and `--check` then reports them as stale. This happens when you move from 0.1.1 or older to a newer version. Run `skillctl generate` once with the new version and push the result.
 - `--strict` rejects skill directories that hold anything besides `SKILL.md`, `README.md`, `.claude-plugin/`, `agents/` and `assets/` (images only, no subdirectories). Use it if you want a skill repository to stay free of hooks, MCP definitions and scripts.
 
 ## Development

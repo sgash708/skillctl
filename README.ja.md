@@ -127,7 +127,7 @@ Codex用の`agents/openai.yaml`は、frontmatterに`disable-model-invocation: tr
 
 オプション:
 
-- `--check`: 書き込まず、生成物が古ければ非0で終了する。CIで使う
+- `--check`: 書き込まず、生成物が古ければ非0で終了する。CIで使う。手元とCIでskillctlの版を揃える。版が違うと生成物も違うことがあり、`--check`は古いと判定する。0.1.1以前から新しい版に上げたときがこれにあたる。新しい版で`skillctl generate`を一度実行し、結果をpushする
 - `--strict`: skillディレクトリに`SKILL.md`・`README.md`・`.claude-plugin/`・`agents/`・`assets/`(画像のみ、サブディレクトリ不可)以外があるとエラーにする。hookやMCP定義、スクリプトをリポジトリに入れたくないときに使う
 
 ## 開発
