@@ -867,6 +867,22 @@ func TestRunImportCmd_InvalidRepo(t *testing.T) {
 	}
 }
 
+// Only a missing terminal gets the advice to name the skills. Anything else, such as the user
+// pressing Ctrl+C, must reach the user as it is.
+func TestRunImportCmd_PickerErrorIsNotRewritten(t *testing.T) {
+	aborted := errors.New("user aborted")
+	runner := &importCmdFakeRunner{
+		results: map[string]pluginclient.Result{
+			cmdKey("gh", []string{"api", "repos/example-org/skills/contents/.claude-plugin/marketplace.json"}): mustGhAPIResult([]manifest.Plugin{{Name: "example-skill"}}),
+		},
+	}
+	var stdout, stderr bytes.Buffer
+	err := runImportCmd(context.Background(), runner, fakePicker{err: aborted}, nil, "both", false, "example-org/skills", "", "", &stdout, &stderr)
+	if err != aborted {
+		t.Errorf("err = %v, want %v unchanged", err, aborted)
+	}
+}
+
 func TestRunImportCmd_InteractiveTarget(t *testing.T) {
 	const notCalled = "not called"
 	tests := []struct {
