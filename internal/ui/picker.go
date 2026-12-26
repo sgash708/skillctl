@@ -4,19 +4,33 @@
 // Everything around Run() lives in form.go and selection.go and is tested to 100%.
 package ui
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+
+	"github.com/charmbracelet/x/term"
+)
+
+// defaultTermWidth is used when the terminal does not report its size.
+const defaultTermWidth = 80
 
 type Picker interface {
-	Pick(items []Item) (selectedIDs []string, target string, err error)
+	// Pick asks which items to import. It asks for the target only when target is empty.
+	Pick(items []Item, target string) (selectedIDs []string, chosenTarget string, err error)
 }
 
 type HuhPicker struct{}
 
-func (HuhPicker) Pick(items []Item) ([]string, string, error) {
+func (HuhPicker) Pick(items []Item, target string) ([]string, string, error) {
 	var selectedIDs []string
-	var target string
 
-	if err := newForm(items, &selectedIDs, &target).Run(); err != nil {
+	// huh draws the form on stderr.
+	width, _, err := term.GetSize(os.Stderr.Fd())
+	if err != nil || width <= 0 {
+		width = defaultTermWidth
+	}
+
+	if err := newForm(items, width, &selectedIDs, &target).Run(); err != nil {
 		return nil, "", fmt.Errorf("ui: picker: %w", err)
 	}
 	return resolvePick(items, selectedIDs, target)

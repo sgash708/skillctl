@@ -16,6 +16,9 @@ func runGenerate(root string, meta manifest.Meta, check, strict bool) ([]string,
 	if err != nil {
 		return nil, err
 	}
+	if len(skills) == 0 {
+		return nil, fmt.Errorf("no skills found in %q: put each skill in its own directory directly under it, such as my-skill/SKILL.md", root)
+	}
 	if strict {
 		if err := skillsrepo.CheckAllowedContents(root, skills); err != nil {
 			return nil, err
@@ -41,8 +44,14 @@ func newGenerateCmd() *cobra.Command {
 	var check, strict bool
 	var name, owner string
 	cmd := &cobra.Command{
-		Use:   "generate",
+		Use:   "generate [root]",
 		Short: "Generate plugin.json/marketplace.json from SKILL.md files",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 1 {
+				return fmt.Errorf("generate takes one root directory, but got %d: %q\nusage: skillctl generate --owner <owner> [root]", len(args), args)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root := "."
 			if len(args) > 0 {

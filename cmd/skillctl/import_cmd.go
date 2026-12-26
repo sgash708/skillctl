@@ -27,7 +27,7 @@ func newImportCmd() *cobra.Command {
 			return runImportCmd(cmd.Context(), pluginclient.ExecRunner{}, ui.HuhPicker{}, args, target, yes, repo, marketplace, source, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVar(&target, "target", "both", "where to import: claude|codex|both")
+	cmd.Flags().StringVar(&target, "target", targetAuto, "where to import: auto|claude|codex|both (auto: whichever of the two is in PATH)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "non-interactive mode: import the skills given as arguments")
 	cmd.Flags().StringVar(&repo, "repo", os.Getenv("SKILLCTL_REPO"), "GitHub repository that hosts the skills (owner/name); can also be set via SKILLCTL_REPO")
 	cmd.Flags().StringVar(&marketplace, "marketplace", "", "marketplace name (must match `generate --name`; default: the repository name)")

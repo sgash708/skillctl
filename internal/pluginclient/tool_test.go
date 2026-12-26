@@ -2,6 +2,7 @@ package pluginclient
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -110,11 +111,12 @@ func TestClaudeTool_ParseMarketplaceEntries(t *testing.T) {
 
 func TestClaudeTool_ParseInstallResult(t *testing.T) {
 	tests := []struct {
-		name    string
-		res     Result
-		wantOK  bool
-		wantMsg string
-		wantErr bool
+		name       string
+		res        Result
+		wantOK     bool
+		wantMsg    string
+		wantErrHas []string
+		wantErrNot string
 	}{
 		{
 			name:    "success",
@@ -135,18 +137,32 @@ func TestClaudeTool_ParseInstallResult(t *testing.T) {
 			wantMsg: "Plugin not found",
 		},
 		{
-			name:    "invalid JSON",
-			res:     Result{ExitCode: 0, Stdout: "not json"},
-			wantErr: true,
+			name:       "exit 0 without JSON shows what claude printed",
+			res:        Result{ExitCode: 0, Stdout: "not json"},
+			wantErrHas: []string{"did not return the expected JSON", "not json"},
+		},
+		{
+			name:       "failure without JSON shows the exit code and stderr, not the parse error",
+			res:        Result{ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
+			wantErrHas: []string{"exit 1", "error: unknown option '--json'"},
+			wantErrNot: "unexpected end of JSON input",
 		},
 	}
 	c := ClaudeTool{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ok, msg, err := c.ParseInstallResult(tt.res)
-			if tt.wantErr {
+			if len(tt.wantErrHas) > 0 {
 				if err == nil {
 					t.Fatal("expected error, got nil")
+				}
+				for _, want := range tt.wantErrHas {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("err = %q, want containing %q", err, want)
+					}
+				}
+				if tt.wantErrNot != "" && strings.Contains(err.Error(), tt.wantErrNot) {
+					t.Errorf("err = %q, want not containing %q", err, tt.wantErrNot)
 				}
 				return
 			}
@@ -251,6 +267,7 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 		name    string
 		res     Result
 		wantOK  bool
+		wantMsg string
 		wantErr bool
 	}{
 		{
@@ -259,15 +276,22 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "failure(non-zero exit)",
-			res:    Result{ExitCode: 1, Stderr: "not found"},
-			wantOK: false,
+			name:    "failure(non-zero exit)",
+			res:     Result{ExitCode: 1, Stderr: "not found"},
+			wantOK:  false,
+			wantMsg: "not found",
+		},
+		{
+			name:    "failure explained only on stdout",
+			res:     Result{ExitCode: 1, Stdout: "not found\n"},
+			wantOK:  false,
+			wantMsg: "not found",
 		},
 	}
 	c := CodexTool{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ok, _, err := c.ParseInstallResult(tt.res)
+			ok, msg, err := c.ParseInstallResult(tt.res)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -279,6 +303,9 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 			}
 			if ok != tt.wantOK {
 				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if tt.wantMsg != "" && msg != tt.wantMsg {
+				t.Errorf("message = %q, want %q", msg, tt.wantMsg)
 			}
 		})
 	}

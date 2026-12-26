@@ -77,6 +77,14 @@ func TestScan(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "errors if two skills have the same name",
+			setup: func(t *testing.T, root string) {
+				writeSkill(t, root, "one", "---\nname: same\ndescription: test\n---\n")
+				writeSkill(t, root, "two", "---\nname: same\ndescription: test\n---\n")
+			},
+			wantErr: true,
+		},
+		{
 			name: "errors if the frontmatter is invalid YAML",
 			setup: func(t *testing.T, root string) {
 				writeSkill(t, root, "broken", "---\n[invalid: yaml: \n---\n")
@@ -97,6 +105,15 @@ func TestScan(t *testing.T) {
 			},
 			want: []Skill{
 				{Name: "dashes", Description: "some steps --- like this", Dir: "dashes"},
+			},
+		},
+		{
+			name: "accepts CRLF line endings, including in a multi-line description",
+			setup: func(t *testing.T, root string) {
+				writeSkill(t, root, "crlf", "---\r\nname: crlf\r\ndescription: |-\r\n  first\r\n  second\r\n---\r\nbody\r\n")
+			},
+			want: []Skill{
+				{Name: "crlf", Description: "first\nsecond", Dir: "crlf"},
 			},
 		},
 		{

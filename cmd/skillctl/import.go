@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -14,6 +16,9 @@ import (
 
 // parseRepo splits a GitHub repository spec in "owner/name" form into owner and name.
 func parseRepo(repo string) (owner, name string, err error) {
+	if repo == "" {
+		return "", "", fmt.Errorf("--repo is required: pass the GitHub repository that hosts the skills as --repo owner/name, or set SKILLCTL_REPO")
+	}
 	parts := strings.Split(repo, "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return "", "", fmt.Errorf("invalid --repo %q (want owner/name)", repo)
@@ -66,6 +71,10 @@ func availableClients(ctx context.Context, runner pluginclient.Runner) map[strin
 	return clients
 }
 
+// targetAuto is the default of --target: import into whichever of the two CLIs is available. It is a value of
+// its own, so that an empty --target (such as an unset variable in a script) is still rejected.
+const targetAuto = "auto"
+
 // targetsFor converts the command-line --target value (or the value chosen in interactive mode)
 // into the targets slice passed to runImport. It assumes the caller has already validated it via
 // validateTarget (no validation happens here).
@@ -75,22 +84,54 @@ func targetsFor(target string) []string {
 		return []string{"claude"}
 	case "codex":
 		return []string{"codex"}
-	default:
+	default: // "both" or targetAuto
 		return []string{"claude", "codex"}
 	}
 }
 
 // validateTarget validates the --target value (or the target chosen in interactive mode).
-// Anything other than "claude"/"codex"/"both" is rejected as an error before any client is
+// Anything other than "auto"/"claude"/"codex"/"both" is rejected as an error before any client is
 // touched (this prevents, for example, a typo like "cluade" from silently importing into
 // both).
 func validateTarget(target string) error {
 	switch target {
-	case "claude", "codex", "both":
+	case targetAuto, "claude", "codex", "both":
 		return nil
 	default:
-		return fmt.Errorf("invalid --target %q (want claude|codex|both)", target)
+		return fmt.Errorf("invalid --target %q (want auto|claude|codex|both)", target)
 	}
+}
+
+// checkMissingTargets handles the targets whose CLI is not available, so that none is skipped silently.
+// If the user named the target (including "both"), it is an error, returned before anything is changed.
+// With targetAuto the import goes to the CLIs the user has, and the one left out is reported on stderr.
+// allClients must not be empty.
+func checkMissingTargets(allClients map[string]*pluginclient.Client, target string, stderr io.Writer) error {
+	other := map[string]string{"claude": "codex", "codex": "claude"}
+	for _, t := range targetsFor(target) {
+		if _, ok := allClients[t]; ok {
+			continue
+		}
+		if target != targetAuto {
+			return fmt.Errorf("the %s CLI was not found in PATH (or `%s --version` failed); nothing was imported. Install it, or import into %s only with --target %s", t, t, other[t], other[t])
+		}
+		fmt.Fprintf(stderr, "note: the %s CLI was not found in PATH (or `%s --version` failed); importing into %s only\n", t, t, other[t])
+	}
+	return nil
+}
+
+// targetForPicker returns the target that is already decided, or "" if the picker has to ask.
+// There is nothing to ask when the user passed --target, or has only one of the two CLIs.
+func targetForPicker(allClients map[string]*pluginclient.Client, target string) string {
+	if target != targetAuto {
+		return target
+	}
+	if len(allClients) == 1 {
+		for only := range allClients {
+			return only
+		}
+	}
+	return ""
 }
 
 // filterClients narrows allClients down to only those included in targets.
@@ -151,10 +192,8 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 	}
 
 	interactive := len(args) == 0 && !yes
-	if !interactive {
-		if err := validateTarget(target); err != nil {
-			return err
-		}
+	if err := validateTarget(target); err != nil {
+		return err
 	}
 
 	allClients := availableClients(ctx, runner)
@@ -162,35 +201,53 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 		return fmt.Errorf("neither the claude nor the codex CLI was found in PATH")
 	}
 
+	// Checked before the list is shown, so that nobody chooses skills for a CLI they do not have.
+	if err := checkMissingTargets(allClients, target, stderr); err != nil {
+		return err
+	}
+
 	var skillIDs []string
-	var targets []string
 	if interactive {
 		plugins, err := catalog.Fetch(ctx, runner, repoOwner, repoName)
 		if err != nil {
 			return fmt.Errorf("failed to fetch the skill list: %w", err)
 		}
+		if len(plugins) == 0 {
+			return fmt.Errorf("%s has no skills to import: its .claude-plugin/marketplace.json lists none", repo)
+		}
 		items := make([]ui.Item, 0, len(plugins))
 		for _, p := range plugins {
 			items = append(items, ui.Item{ID: p.Name, Description: p.Description})
 		}
-		picked, pickedTarget, err := picker.Pick(items)
+		picked, pickedTarget, err := picker.Pick(items, targetForPicker(allClients, target))
 		if err != nil {
+			// The picker opens the terminal device by path (/dev/tty, or CONIN$ on Windows).
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				return fmt.Errorf("choosing from a list needs a terminal; %s (%w)", catalog.WithoutList, err)
+			}
 			return err
+		}
+		if len(picked) == 0 {
+			return fmt.Errorf("no skill was selected, so nothing was imported; press x to select a skill, then enter")
 		}
 		if err := validateTarget(pickedTarget); err != nil {
 			return err
 		}
 		skillIDs = picked
-		targets = targetsFor(pickedTarget)
+		target = pickedTarget
+		if err := checkMissingTargets(allClients, target, stderr); err != nil {
+			return err
+		}
 	} else {
 		skillIDs = args
-		targets = targetsFor(target)
 	}
+	targets := targetsFor(target)
 
-	clients := filterClients(allClients, targets)
-	clients = ensureMarketplaces(ctx, clients, marketplaceName, source, stderr)
+	requested := filterClients(allClients, targets)
+	clients := ensureMarketplaces(ctx, requested, marketplaceName, source, stderr)
 	if len(clients) == 0 {
-		return fmt.Errorf("no target could be prepared for install (all marketplace registrations failed or no matching tool was available)")
+		return fmt.Errorf("no target could be prepared for install (all marketplace registrations failed)")
 	}
 
 	sort.Strings(skillIDs)
@@ -201,6 +258,9 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 		if !r.OK {
 			return fmt.Errorf("some imports failed")
 		}
+	}
+	if len(clients) < len(requested) {
+		return fmt.Errorf("some targets were skipped; see the warnings above")
 	}
 	return nil
 }

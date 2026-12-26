@@ -399,8 +399,8 @@ func TestNewGenerateCmd_Properties(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cmd := newGenerateCmd()
 
-			if cmd.Use != "generate" {
-				t.Errorf("Use = %q, want %q", cmd.Use, "generate")
+			if cmd.Use != "generate [root]" {
+				t.Errorf("Use = %q, want %q", cmd.Use, "generate [root]")
 			}
 			if cmd.Short == "" {
 				t.Error("Short description is empty")
@@ -415,6 +415,39 @@ func TestNewGenerateCmd_Properties(t *testing.T) {
 			}
 			if checkFlag.DefValue != "false" {
 				t.Errorf("check flag default = %q, want %q", checkFlag.DefValue, "false")
+			}
+		})
+	}
+}
+
+func TestNewGenerateCmd_RejectsInvalidInput(t *testing.T) {
+	empty := t.TempDir()
+	valid := t.TempDir()
+	writeSkillFixture(t, valid, "example-skill")
+
+	tests := []struct {
+		name    string
+		root    string
+		args    []string
+		wantErr string
+	}{
+		{name: "no skills", root: empty, args: []string{empty}, wantErr: "no skills found"},
+		{name: "no skills with --check", root: empty, args: []string{empty, "--check"}, wantErr: "no skills found"},
+		{name: "more than one root", root: valid, args: []string{valid, empty}, wantErr: "generate takes one root directory, but got 2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := newGenerateCmd()
+			cmd.SetArgs(append(tt.args, "--owner", "example-org"))
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+			if _, err := os.Stat(filepath.Join(tt.root, ".claude-plugin")); !os.IsNotExist(err) {
+				t.Errorf("nothing must be written, stat err = %v", err)
 			}
 		})
 	}

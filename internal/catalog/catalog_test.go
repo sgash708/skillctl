@@ -24,7 +24,7 @@ func TestFetch(t *testing.T) {
 		Name:  "example-skills",
 		Owner: manifest.Owner{Name: "example-org"},
 		Plugins: []manifest.Plugin{
-			{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention", Version: "0.0.0"},
+			{Name: "example-skill", Source: "./example-skill", Description: "Sleep prevention"},
 		},
 	}
 	mpJSON := `{"name":"example-skills","owner":{"name":"example-org"},"plugins":[{"name":"example-skill","source":"./example-skill","description":"Sleep prevention","version":"0.0.0"}]}`
