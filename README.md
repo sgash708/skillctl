@@ -92,6 +92,8 @@ description: Review a diff for correctness bugs
 
 To generate Codex's `agents/openai.yaml`, add `disable-model-invocation: true` or a `codex:` section to the frontmatter. The `codex:` section accepts `display_name`, `short_description`, `icon_small`, `icon_large`, `brand_color`, `default_prompt` and `dependencies.tools` (see the [Codex skills docs](https://developers.openai.com/codex/skills)). `icon_small` and `icon_large` are paths relative to the skill directory, such as `./assets/icon.png`.
 
+You can also write `agents/openai.yaml` by hand. Leave both settings out of the frontmatter, and `generate` keeps your file. If a hand-written file and one of the settings are both there, `generate` stops without changing anything.
+
 Options:
 
 - `--check` writes nothing and exits non-zero when generated files are stale. Run it in CI.
