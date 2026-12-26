@@ -433,7 +433,7 @@ func TestNewGenerateCmd_RejectsInvalidInput(t *testing.T) {
 	}{
 		{name: "no skills", root: empty, args: []string{empty}, wantErr: "no skills found"},
 		{name: "no skills with --check", root: empty, args: []string{empty, "--check"}, wantErr: "no skills found"},
-		{name: "more than one root", root: valid, args: []string{valid, empty}, wantErr: "accepts at most 1 arg"},
+		{name: "more than one root", root: valid, args: []string{valid, empty}, wantErr: "generate takes one root directory, but got 2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
