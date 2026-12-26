@@ -34,6 +34,7 @@ When goals conflict, the earlier one wins:
 
 - Hosting, searching or reviewing skills. skillctl works on the repository it is given.
 - Replacing `claude plugin` or `codex plugin`. Updating and removing plugins stays with those CLIs.
+  - `import` refreshes a registered marketplace only when an install is refused, because the requested skill may be newer than the local copy. With Codex, that also updates other skills installed from the same marketplace, so `import` says when it happened.
 - Fast support. The project is best-effort, as the README says. Do not promise more.
 
 ## Ranking problems
