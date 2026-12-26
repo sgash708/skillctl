@@ -198,7 +198,7 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 
 	allClients := availableClients(ctx, runner)
 	if len(allClients) == 0 {
-		return fmt.Errorf("neither the claude nor the codex CLI was found in PATH")
+		return fmt.Errorf("neither the claude nor the codex CLI was found in PATH (or `--version` failed for both); nothing was imported. Install Claude Code (https://code.claude.com/docs/en/setup) or Codex (https://developers.openai.com/codex/cli), then run this again in a new terminal")
 	}
 
 	// Checked before the list is shown, so that nobody chooses skills for a CLI they do not have.

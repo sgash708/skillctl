@@ -381,7 +381,7 @@ func TestRunImportCmd(t *testing.T) {
 			args:          []string{"example-skill"},
 			target:        "claude",
 			yes:           true,
-			wantErrSubstr: "was found in PATH",
+			wantErrSubstr: "neither the claude nor the codex CLI was found in PATH (or `--version` failed for both); nothing was imported. Install Claude Code (https://code.claude.com/docs/en/setup) or Codex (https://developers.openai.com/codex/cli), then run this again in a new terminal",
 			wantStdoutIs:  strPtr(""),
 		},
 		{
