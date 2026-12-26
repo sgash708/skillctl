@@ -3,6 +3,7 @@ package pluginclient
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type Tool interface {
@@ -148,5 +149,11 @@ func (CodexTool) ParseInstallResult(res Result) (bool, string, error) {
 	if res.ExitCode != 0 {
 		return false, res.output(), nil
 	}
-	return true, res.Stdout, nil
+	var payload struct {
+		PluginID string `json:"pluginId"`
+	}
+	if err := json.Unmarshal([]byte(res.Stdout), &payload); err != nil || payload.PluginID == "" {
+		return true, strings.TrimSpace(res.Stdout), nil // not the expected JSON, so show what codex said
+	}
+	return true, "Installed plugin: " + payload.PluginID, nil
 }
