@@ -27,7 +27,7 @@ func (r *sequenceRunner) Run(ctx context.Context, name string, args ...string) (
 func TestClient_Install_RefreshesMarketplace(t *testing.T) {
 	const (
 		installCmd = "codex plugin add new-skill@skills --json"
-		updateCmd  = "codex plugin marketplace upgrade skills"
+		updateCmd  = "codex plugin marketplace upgrade skills --json"
 	)
 	notFound := sequenceStep{res: Result{ExitCode: 1, Stderr: "not found"}}
 	done := sequenceStep{res: Result{Stdout: "installed"}}
@@ -111,5 +111,88 @@ func TestClaudeTool_MarketplaceUpdateArgs(t *testing.T) {
 	want := []string{"plugin", "marketplace", "update", "skills"}
 	if got := (ClaudeTool{}).MarketplaceUpdateArgs("skills"); !reflect.DeepEqual(got, want) {
 		t.Errorf("MarketplaceUpdateArgs() = %v, want %v", got, want)
+	}
+}
+
+// seqRunner returns the results in order, one per call.
+type seqRunner struct{ results []Result }
+
+func (r *seqRunner) Run(context.Context, string, ...string) (Result, error) {
+	res := r.results[0]
+	r.results = r.results[1:]
+	return res, nil
+}
+
+func TestClient_Install_RefreshNote(t *testing.T) {
+	const note = `note: codex refreshed marketplace "skills", so any other skills installed from it were updated to the latest version too`
+	notFound := Result{ExitCode: 1, Stderr: "not found"}
+	upgraded := Result{Stdout: `{"selectedMarketplaces":["skills"],"upgradedRoots":["/x/skills"],"errors":[]}`}
+
+	tests := []struct {
+		name    string
+		tool    Tool
+		results []Result
+		wantOK  bool
+		wantMsg string
+	}{
+		{
+			name:    "codex refreshed and then installed",
+			tool:    CodexTool{},
+			results: []Result{notFound, upgraded, {Stdout: "installed\n"}},
+			wantOK:  true,
+			wantMsg: "installed\n" + note,
+		},
+		{
+			name:    "codex refreshed but the skill still does not exist",
+			tool:    CodexTool{},
+			results: []Result{notFound, upgraded, notFound},
+			wantMsg: "not found\n" + note,
+		},
+		{
+			name:    "codex was already up to date",
+			tool:    CodexTool{},
+			results: []Result{notFound, {Stdout: `{"selectedMarketplaces":["skills"],"upgradedRoots":[],"errors":[]}`}, notFound},
+			wantMsg: "not found",
+		},
+		{
+			name:    "codex output that is not JSON",
+			tool:    CodexTool{},
+			results: []Result{notFound, {Stdout: "Upgraded"}, {Stdout: "installed"}},
+			wantOK:  true,
+			wantMsg: "installed",
+		},
+		{
+			name:    "codex installed without a refresh",
+			tool:    CodexTool{},
+			results: []Result{{Stdout: "installed"}},
+			wantOK:  true,
+			wantMsg: "installed",
+		},
+		{
+			name: "claude keeps the other plugins as they are",
+			tool: ClaudeTool{},
+			results: []Result{
+				{ExitCode: 1, Stdout: `{"outcome":"failed","message":"not found"}`},
+				{Stdout: "Successfully updated marketplace: skills"},
+				{Stdout: `{"outcome":"ok","message":"installed"}`},
+			},
+			wantOK:  true,
+			wantMsg: "installed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &seqRunner{results: tt.results}
+			ok, msg, err := NewClient(tt.tool, r).Install(context.Background(), "example-skill@skills")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != tt.wantOK || msg != tt.wantMsg {
+				t.Errorf("got (%v, %q), want (%v, %q)", ok, msg, tt.wantOK, tt.wantMsg)
+			}
+			if len(r.results) != 0 {
+				t.Errorf("%d results were not used", len(r.results))
+			}
+		})
 	}
 }
