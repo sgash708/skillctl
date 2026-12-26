@@ -23,6 +23,8 @@ gofmt -l .
 
 ## 2. Create the sandbox
 
+From the repository root:
+
 ```bash
 .agents/skills/verify/scripts/sandbox.sh
 ```
@@ -68,15 +70,16 @@ claude plugin list --json   # contains hello@my-skills
 codex plugin list --json    # after --target codex or both
 ```
 
-**import, interactive.** Needs a real terminal, so use tmux. The sandbox's `gh` is a stand-in that serves the local `marketplace.json`, so run `generate` first.
+**import, interactive.** Needs a real terminal, so use tmux. The sandbox's `gh` is a stand-in that serves the local `marketplace.json`, so run `generate` first. The target list appears only when `--target` is not given and both CLIs are available. Otherwise, skip the step marked below.
 
 ```bash
 tmux -L verify new-session -d -s v -x 100 -y 30 "bash --norc"
 tmux -L verify send-keys -t v ". '$SANDBOX/env.sh'; clear; skillctl import --repo me/my-skills --source \"\$SANDBOX/my-skills\"; echo \"exit \$?\"" Enter
 sleep 3; tmux -L verify capture-pane -pt v      # the skill list
 tmux -L verify send-keys -t v x; sleep 1        # x toggles, Enter confirms
-tmux -L verify send-keys -t v Enter; sleep 1; tmux -L verify capture-pane -pt v   # the target list
-tmux -L verify send-keys -t v Enter; sleep 5; tmux -L verify capture-pane -pt v   # the result
+tmux -L verify send-keys -t v Enter; sleep 1; tmux -L verify capture-pane -pt v   # the target list, or already the result
+tmux -L verify send-keys -t v Enter                                               # only if the target list appeared
+sleep 5; tmux -L verify capture-pane -pt v      # the result
 tmux -L verify kill-server
 ```
 
@@ -85,7 +88,7 @@ tmux -L verify kill-server
 ## 4. Clean up and report
 
 ```bash
-rm -rf "${SANDBOX:?}"
+cd / && rm -rf "${SANDBOX:?}"   # leave the sandbox before deleting it
 ```
 
 Report what you ran, what you saw, and what you did not check. Two things are never covered here: the real GitHub API, because `gh` is a stand-in, and any OS other than this one. If a CLI could not be installed, say that its target is unverified.
