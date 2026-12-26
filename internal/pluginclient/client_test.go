@@ -250,6 +250,42 @@ func TestClient_EnsureMarketplace_AddExitCodeNonZero(t *testing.T) {
 	}
 }
 
+// The failures below are the real output of claude 2.1.358 and codex 0.180.0.
+func TestClient_EnsureMarketplace_NotReady(t *testing.T) {
+	const advice = "https://github.com/me/skills has no .claude-plugin/marketplace.json. Check that the name is right. If it is, the repository is not ready for skillctl: its owner has to run `skillctl generate` (and push the result, if it is on GitHub)."
+	tests := []struct {
+		name       string
+		tool       Tool
+		stderr     string
+		wantAdvice bool
+	}{
+		{"claude: no manifest", ClaudeTool{}, "× Failed to add marketplace: Marketplace file not found at /tmp/x/.claude-plugin/marketplace.json", true},
+		{"codex: no manifest", CodexTool{}, "Error: invalid marketplace file `/tmp/x`: marketplace root does not contain a supported manifest", true},
+		{"claude: broken manifest", ClaudeTool{}, "× Failed to add marketplace: Failed to parse marketplace file at /tmp/x/.claude-plugin/marketplace.json: Invalid JSON", false},
+		{"codex: broken manifest", CodexTool{}, "Error: invalid marketplace file `/tmp/x/.claude-plugin/marketplace.json`: EOF while parsing an object at line 2 column 0", false},
+		{"claude: clone fails", ClaudeTool{}, "× Failed to add marketplace: Failed to clone marketplace repository: SSH authentication failed.", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			list := Result{Stdout: `[]`}
+			if tt.tool.Name() == "codex" {
+				list.Stdout = `{"marketplaces":[]}`
+			}
+			runner := &sequenceRunner{steps: []sequenceStep{{res: list}, {res: Result{Stderr: tt.stderr, ExitCode: 1}}}}
+			err := NewClient(tt.tool, runner).EnsureMarketplace(context.Background(), "skills", "https://github.com/me/skills")
+			if err == nil {
+				t.Fatal("EnsureMarketplace succeeded, want an error")
+			}
+			if got := strings.Contains(err.Error(), advice); got != tt.wantAdvice {
+				t.Errorf("advice shown = %v, want %v: %v", got, tt.wantAdvice, err)
+			}
+			if !strings.Contains(err.Error(), tt.stderr) {
+				t.Errorf("error does not contain the CLI's own message: %v", err)
+			}
+		})
+	}
+}
+
 func TestClient_Install(t *testing.T) {
 	tests := []struct {
 		name string

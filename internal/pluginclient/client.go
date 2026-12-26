@@ -75,6 +75,9 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 		return fmt.Errorf("%s: marketplace add: %w", c.Tool.Name(), err)
 	}
 	if addRes.ExitCode != 0 {
+		if lacksManifest(addRes.output()) {
+			return fmt.Errorf("%s: %s has no .claude-plugin/marketplace.json. Check that the name is right. If it is, the repository is not ready for skillctl: its owner has to run `skillctl generate` (and push the result, if it is on GitHub). Marketplace add failed (exit %d): %s", c.Tool.Name(), source, addRes.ExitCode, addRes.output())
+		}
 		return fmt.Errorf("%s: marketplace add failed (exit %d): %s", c.Tool.Name(), addRes.ExitCode, addRes.output())
 	}
 
@@ -89,6 +92,13 @@ func (c *Client) EnsureMarketplace(ctx context.Context, marketplaceName, source 
 		return nil
 	}
 	return c.checkMarketplaceName(entries, marketplaceName, source)
+}
+
+// lacksManifest reports whether a failed marketplace add says that the source was read but has no
+// marketplace.json. If a CLI changes its wording, only the advice is lost.
+func lacksManifest(output string) bool {
+	return strings.Contains(output, "Marketplace file not found at") || // claude
+		strings.Contains(output, "does not contain a supported manifest") // codex
 }
 
 // checkMarketplaceName returns an error when source is registered, but only under another name.
