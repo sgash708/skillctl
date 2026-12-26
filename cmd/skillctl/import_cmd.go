@@ -30,7 +30,7 @@ func newImportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&target, "target", targetAuto, "where to import: auto|claude|codex|both (auto: whichever of the two is in PATH)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "non-interactive mode: import the skills given as arguments")
 	cmd.Flags().StringVar(&repo, "repo", os.Getenv("SKILLCTL_REPO"), "GitHub repository that hosts the skills (owner/name); can also be set via SKILLCTL_REPO")
-	cmd.Flags().StringVar(&marketplace, "marketplace", "", "marketplace name (must match `generate --name`; default: the repository name)")
+	cmd.Flags().StringVar(&marketplace, "marketplace", "", "marketplace name (must match the --name given to generate; default: the repository name)")
 	cmd.Flags().StringVar(&source, "source", "", "marketplace source (default: https://github.com/<repo>; a local directory path also works)")
 	return cmd
 }

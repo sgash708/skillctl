@@ -14,6 +14,7 @@ import (
 	"github.com/sgash708/skillctl/internal/manifest"
 	"github.com/sgash708/skillctl/internal/pluginclient"
 	"github.com/sgash708/skillctl/internal/ui"
+	"github.com/spf13/pflag"
 )
 
 // --- runImport ---
@@ -802,6 +803,11 @@ func TestNewImportCmd_Properties(t *testing.T) {
 				t.Errorf("flag %q default = %q, want %q", tt.flagName, f.DefValue, tt.wantDefault)
 			}
 		})
+	}
+
+	// pflag shows a back-quoted word of the usage text as the value name.
+	if name, _ := pflag.UnquoteUsage(cmd.Flags().Lookup("marketplace")); name != "string" {
+		t.Errorf("marketplace flag value name = %q, want %q", name, "string")
 	}
 
 	yesFlag := cmd.Flags().Lookup("yes")
