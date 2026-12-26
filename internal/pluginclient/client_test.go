@@ -171,10 +171,24 @@ func TestClient_EnsureMarketplace_ParseFails(t *testing.T) {
 			c := NewClient(tool, fr)
 
 			err := c.EnsureMarketplace(context.Background(), "example-skills", "https://example.com/skills")
-			if err == nil {
-				t.Fatal("expected error, got nil")
+			if err == nil || !strings.Contains(err.Error(), "invalid json") {
+				t.Fatalf("err = %v, want containing what claude printed", err)
 			}
 		})
+	}
+}
+
+func TestClient_EnsureMarketplace_ListExitCodeNonZero(t *testing.T) {
+	tool := ClaudeTool{}
+	fr := &fakeRunner{
+		results: map[string]Result{
+			"claude " + joinArgs(tool.MarketplaceListArgs()): {ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
+		},
+	}
+
+	err := NewClient(tool, fr).EnsureMarketplace(context.Background(), "example-skills", "https://example.com/skills")
+	if err == nil || !strings.Contains(err.Error(), "marketplace list failed (exit 1): error: unknown option '--json'") {
+		t.Fatalf("err = %v, want the exit code and stderr", err)
 	}
 }
 
@@ -210,11 +224,11 @@ func TestClient_EnsureMarketplace_AddFails(t *testing.T) {
 
 func TestClient_EnsureMarketplace_AddExitCodeNonZero(t *testing.T) {
 	tests := []struct {
-		name string
+		name   string
+		addRes Result
 	}{
-		{
-			name: "marketplace add exit code non-zero",
-		},
+		{name: "explained on stderr", addRes: Result{ExitCode: 1, Stderr: "failed to add"}},
+		{name: "explained only on stdout", addRes: Result{ExitCode: 1, Stdout: "failed to add"}},
 	}
 
 	for _, tt := range tests {
@@ -223,14 +237,14 @@ func TestClient_EnsureMarketplace_AddExitCodeNonZero(t *testing.T) {
 			fr := &fakeRunner{
 				results: map[string]Result{
 					"claude " + joinArgs(tool.MarketplaceListArgs()):                            {ExitCode: 0, Stdout: `[]`},
-					"claude " + joinArgs(tool.MarketplaceAddArgs("https://example.com/skills")): {ExitCode: 1, Stderr: "failed to add"},
+					"claude " + joinArgs(tool.MarketplaceAddArgs("https://example.com/skills")): tt.addRes,
 				},
 			}
 			c := NewClient(tool, fr)
 
 			err := c.EnsureMarketplace(context.Background(), "example-skills", "https://example.com/skills")
-			if err == nil {
-				t.Fatal("expected error, got nil")
+			if err == nil || !strings.Contains(err.Error(), "marketplace add failed (exit 1): failed to add") {
+				t.Fatalf("err = %v, want the exit code and what claude printed", err)
 			}
 		})
 	}
