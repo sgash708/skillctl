@@ -271,9 +271,22 @@ func TestCodexTool_ParseInstallResult(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name:   "success",
-			res:    Result{ExitCode: 0, Stdout: `{"pluginId":"example-skill@example-skills"}`},
-			wantOK: true,
+			name:    "success",
+			res:     Result{ExitCode: 0, Stdout: "{\n  \"pluginId\": \"example-skill@example-skills\",\n  \"version\": \"local\"\n}\n"},
+			wantOK:  true,
+			wantMsg: "Installed plugin: example-skill@example-skills",
+		},
+		{
+			name:    "success without JSON shows what codex printed",
+			res:     Result{ExitCode: 0, Stdout: "Added plugin\n"},
+			wantOK:  true,
+			wantMsg: "Added plugin",
+		},
+		{
+			name:    "success with other JSON shows what codex printed",
+			res:     Result{ExitCode: 0, Stdout: `{"id":"x"}`},
+			wantOK:  true,
+			wantMsg: `{"id":"x"}`,
 		},
 		{
 			name:    "failure(non-zero exit)",
