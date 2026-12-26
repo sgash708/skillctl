@@ -69,9 +69,24 @@ func TestResult_output(t *testing.T) {
 		{name: "prefers stderr", res: Result{Stdout: "out", Stderr: "err\n"}, want: "err"},
 		{name: "falls back to stdout when stderr is blank", res: Result{Stdout: "out\n", Stderr: "\n"}, want: "out"},
 		{
-			name: "suggests an update when the CLI does not know a flag",
+			name: "suggests an update when claude does not know a flag",
 			res:  Result{ExitCode: 1, Stderr: "error: unknown option '--json'\n"},
 			want: "error: unknown option '--json'\nThis CLI may be too old for skillctl. Update it and try again.",
+		},
+		{
+			name: "suggests an update when claude does not know the command",
+			res:  Result{ExitCode: 2, Stderr: "error: unknown command 'marketplace'\n"},
+			want: "error: unknown command 'marketplace'\nThis CLI may be too old for skillctl. Update it and try again.",
+		},
+		{
+			name: "suggests an update when codex does not know a flag",
+			res:  Result{ExitCode: 2, Stderr: "error: unexpected argument '--json' found\n"},
+			want: "error: unexpected argument '--json' found\nThis CLI may be too old for skillctl. Update it and try again.",
+		},
+		{
+			name: "suggests an update when codex does not know the command",
+			res:  Result{ExitCode: 2, Stderr: "error: unrecognized subcommand 'marketplace'\n"},
+			want: "error: unrecognized subcommand 'marketplace'\nThis CLI may be too old for skillctl. Update it and try again.",
 		},
 		{name: "says so when nothing was printed", res: Result{}, want: "(no output)"},
 	}
