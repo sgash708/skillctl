@@ -58,6 +58,8 @@ func newForm(items []Item, termWidth int, selectedIDs *[]string, target *string)
 		options = append(options, huh.NewOption(label, items[i].ID))
 	}
 
+	// Read before the form is built: huh writes the first option to *target while building it.
+	targetDecided := *target != ""
 	return huh.NewForm(
 		huh.NewGroup(
 			huh.NewMultiSelect[string]().
@@ -74,7 +76,7 @@ func newForm(items []Item, termWidth int, selectedIDs *[]string, target *string)
 					huh.NewOption("both", "both"),
 				).
 				Value(target),
-		),
+		).WithHide(targetDecided),
 	)
 }
 
