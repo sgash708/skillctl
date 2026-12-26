@@ -254,3 +254,19 @@ func TestResolvePick_InvalidTarget(t *testing.T) {
 		t.Errorf("resolvePick() = %q, %q, want no partial result on error", ids, target)
 	}
 }
+
+func TestNewForm_DoesNotAskForAGivenTarget(t *testing.T) {
+	var selectedIDs []string
+	target := "codex"
+	form := newForm([]Item{{ID: "alpha"}}, 80, &selectedIDs, &target)
+	run(form, form.Init())
+	for _, k := range []tea.KeyMsg{keyMark, keyEnter} {
+		send(form, k)
+	}
+	if form.State != huh.StateCompleted {
+		t.Fatalf("form state = %v, want completed after choosing the skills", form.State)
+	}
+	if !slices.Equal(selectedIDs, []string{"alpha"}) || target != "codex" {
+		t.Errorf("ids = %q, target = %q, want [alpha] and codex", selectedIDs, target)
+	}
+}

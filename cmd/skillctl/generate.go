@@ -24,6 +24,9 @@ func runGenerate(root string, meta manifest.Meta, check, strict bool) ([]string,
 			return nil, err
 		}
 	}
+	if err := manifest.ValidateNames(meta, skills); err != nil {
+		return nil, err
+	}
 	if check {
 		return manifest.Check(root, meta, skills)
 	}
@@ -43,7 +46,12 @@ func newGenerateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "generate [root]",
 		Short: "Generate plugin.json/marketplace.json from SKILL.md files",
-		Args:  cobra.MaximumNArgs(1),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 1 {
+				return fmt.Errorf("generate takes one root directory, but got %d: %q\nusage: skillctl generate --owner <owner> [root]", len(args), args)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root := "."
 			if len(args) > 0 {

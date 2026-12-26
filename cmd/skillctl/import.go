@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -104,23 +106,32 @@ func validateTarget(target string) error {
 // If the user named the target (including "both"), it is an error, returned before anything is changed.
 // With targetAuto the import goes to the CLIs the user has, and the one left out is reported on stderr.
 // allClients must not be empty.
-func checkMissingTargets(allClients map[string]*pluginclient.Client, target string, interactive bool, stderr io.Writer) error {
+func checkMissingTargets(allClients map[string]*pluginclient.Client, target string, stderr io.Writer) error {
 	other := map[string]string{"claude": "codex", "codex": "claude"}
 	for _, t := range targetsFor(target) {
 		if _, ok := allClients[t]; ok {
 			continue
 		}
 		if target != targetAuto {
-			// The picker always asks for the target, so --target would not help there.
-			retry := "import into " + other[t] + " only with --target " + other[t]
-			if interactive {
-				retry = "run the command again and choose " + other[t] + " as the import target"
-			}
-			return fmt.Errorf("the %s CLI was not found in PATH (or `%s --version` failed); nothing was imported. Install it, or %s", t, t, retry)
+			return fmt.Errorf("the %s CLI was not found in PATH (or `%s --version` failed); nothing was imported. Install it, or import into %s only with --target %s", t, t, other[t], other[t])
 		}
 		fmt.Fprintf(stderr, "note: the %s CLI was not found in PATH (or `%s --version` failed); importing into %s only\n", t, t, other[t])
 	}
 	return nil
+}
+
+// targetForPicker returns the target that is already decided, or "" if the picker has to ask.
+// There is nothing to ask when the user passed --target, or has only one of the two CLIs.
+func targetForPicker(allClients map[string]*pluginclient.Client, target string) string {
+	if target != targetAuto {
+		return target
+	}
+	if len(allClients) == 1 {
+		for only := range allClients {
+			return only
+		}
+	}
+	return ""
 }
 
 // filterClients narrows allClients down to only those included in targets.
@@ -181,15 +192,18 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 	}
 
 	interactive := len(args) == 0 && !yes
-	if !interactive {
-		if err := validateTarget(target); err != nil {
-			return err
-		}
+	if err := validateTarget(target); err != nil {
+		return err
 	}
 
 	allClients := availableClients(ctx, runner)
 	if len(allClients) == 0 {
 		return fmt.Errorf("neither the claude nor the codex CLI was found in PATH")
+	}
+
+	// Checked before the list is shown, so that nobody chooses skills for a CLI they do not have.
+	if err := checkMissingTargets(allClients, target, stderr); err != nil {
+		return err
 	}
 
 	var skillIDs []string
@@ -198,26 +212,37 @@ func runImportCmd(ctx context.Context, runner pluginclient.Runner, picker ui.Pic
 		if err != nil {
 			return fmt.Errorf("failed to fetch the skill list: %w", err)
 		}
+		if len(plugins) == 0 {
+			return fmt.Errorf("%s has no skills to import: its .claude-plugin/marketplace.json lists none", repo)
+		}
 		items := make([]ui.Item, 0, len(plugins))
 		for _, p := range plugins {
 			items = append(items, ui.Item{ID: p.Name, Description: p.Description})
 		}
-		picked, pickedTarget, err := picker.Pick(items)
+		picked, pickedTarget, err := picker.Pick(items, targetForPicker(allClients, target))
 		if err != nil {
+			// The picker opens the terminal device by path (/dev/tty, or CONIN$ on Windows).
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				return fmt.Errorf("choosing from a list needs a terminal; %s (%w)", catalog.WithoutList, err)
+			}
 			return err
+		}
+		if len(picked) == 0 {
+			return fmt.Errorf("no skill was selected, so nothing was imported; press x to select a skill, then enter")
 		}
 		if err := validateTarget(pickedTarget); err != nil {
 			return err
 		}
 		skillIDs = picked
 		target = pickedTarget
+		if err := checkMissingTargets(allClients, target, stderr); err != nil {
+			return err
+		}
 	} else {
 		skillIDs = args
 	}
 	targets := targetsFor(target)
-	if err := checkMissingTargets(allClients, target, interactive, stderr); err != nil {
-		return err
-	}
 
 	requested := filterClients(allClients, targets)
 	clients := ensureMarketplaces(ctx, requested, marketplaceName, source, stderr)

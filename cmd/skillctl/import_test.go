@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -21,10 +23,12 @@ type stubTool struct {
 	name string
 }
 
-func (s stubTool) Name() string                     { return s.name }
-func (stubTool) MarketplaceListArgs() []string      { return nil }
-func (stubTool) MarketplaceAddArgs(string) []string { return nil }
-func (stubTool) InstallArgs(id string) []string     { return []string{id} }
+func (s stubTool) Name() string                                { return s.name }
+func (stubTool) MarketplaceListArgs() []string                 { return nil }
+func (stubTool) MarketplaceAddArgs(string) []string            { return nil }
+func (stubTool) MarketplaceUpdateArgs(string) []string         { return []string{"update"} }
+func (stubTool) UpdateNote(pluginclient.Result, string) string { return "" }
+func (stubTool) InstallArgs(id string) []string                { return []string{id} }
 func (stubTool) ParseMarketplaceEntries(string) ([]pluginclient.MarketplaceEntry, error) {
 	return []pluginclient.MarketplaceEntry{{Name: "skills"}}, nil
 }
@@ -328,12 +332,16 @@ func (f *importCmdFakeRunner) Run(ctx context.Context, name string, args ...stri
 
 // fakePicker is a deterministic test double for ui.Picker.
 type fakePicker struct {
-	ids    []string
-	target string
-	err    error
+	gotTarget *string // if set, receives the target passed to Pick
+	ids       []string
+	target    string
+	err       error
 }
 
-func (p fakePicker) Pick(items []ui.Item) ([]string, string, error) {
+func (p fakePicker) Pick(items []ui.Item, target string) ([]string, string, error) {
+	if p.gotTarget != nil {
+		*p.gotTarget = target
+	}
 	return p.ids, p.target, p.err
 }
 
@@ -543,7 +551,8 @@ func TestRunImportCmd(t *testing.T) {
 			wantStderrIs: strPtr(""),
 		},
 		{
-			name: "interactive mode: picker success drives skill/target selection",
+			name:   "interactive mode: picker success drives skill/target selection",
+			target: targetAuto,
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", []string{"--version"}):            {ExitCode: 0},
@@ -561,7 +570,8 @@ func TestRunImportCmd(t *testing.T) {
 			wantStdoutHas: []string{"[OK] example-skill -> claude: picked-ok"},
 		},
 		{
-			name: "interactive mode: picking both with only claude available on PATH returns an error",
+			name:   "interactive mode: picking both with only claude available on PATH returns an error",
+			target: targetAuto,
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
@@ -571,12 +581,13 @@ func TestRunImportCmd(t *testing.T) {
 				},
 			},
 			picker:                fakePicker{ids: []string{"example-skill"}, target: "both"},
-			wantErrSubstr:         "nothing was imported. Install it, or run the command again and choose claude as the import target",
+			wantErrSubstr:         "nothing was imported. Install it, or import into claude only with --target claude",
 			wantStdoutIs:          strPtr(""),
 			wantNoCallsContaining: "claude plugin",
 		},
 		{
-			name: "interactive mode: catalog fetch failure propagates as an error",
+			name:   "interactive mode: catalog fetch failure propagates as an error",
+			target: targetAuto,
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", []string{"--version"}):            {ExitCode: 0},
@@ -592,7 +603,8 @@ func TestRunImportCmd(t *testing.T) {
 			wantErrSubstr: "failed to fetch the skill list",
 		},
 		{
-			name: "interactive mode: picker failure propagates as an error",
+			name:   "interactive mode: picker failure propagates as an error",
+			target: targetAuto,
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", []string{"--version"}):            {ExitCode: 0},
@@ -609,7 +621,8 @@ func TestRunImportCmd(t *testing.T) {
 			wantErrSubstr: "user cancelled",
 		},
 		{
-			name: "interactive mode: picker returns an invalid target",
+			name:   "interactive mode: picker returns an invalid target",
+			target: targetAuto,
 			runner: importCmdFakeRunner{
 				results: map[string]pluginclient.Result{
 					cmdKey("claude", []string{"--version"}):            {ExitCode: 0},
@@ -625,6 +638,40 @@ func TestRunImportCmd(t *testing.T) {
 			yes:           false,
 			wantErrSubstr: `invalid --target "not-a-real-target"`,
 			wantStdoutIs:  strPtr(""),
+		},
+		{
+			name:   "interactive mode: nothing selected is not a success",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{target: "claude"},
+			wantErrSubstr:         "no skill was selected",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: repository without skills",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{ghAPIKey: mustGhAPIResult(nil)},
+			},
+			picker:                fakePicker{err: errors.New("the list must not be shown")},
+			wantErrSubstr:         "example-org/skills has no skills to import",
+			wantNoCallsContaining: "marketplace add",
+		},
+		{
+			name:   "interactive mode: no terminal",
+			target: "both",
+			runner: importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					ghAPIKey: mustGhAPIResult([]manifest.Plugin{{Name: "example-skill", Description: "desc"}}),
+				},
+			},
+			picker:                fakePicker{err: fmt.Errorf("picker: %w", &fs.PathError{Op: "open", Path: "CONIN$", Err: errors.New("no terminal")})},
+			wantErrSubstr:         "needs a terminal; name the skills instead",
+			wantNoCallsContaining: "marketplace add",
 		},
 		{
 			name: "partial failure across skills aggregates into a final error",
@@ -821,6 +868,51 @@ func TestRunImportCmd_InvalidRepo(t *testing.T) {
 			}
 			if len(runner.calls) != 0 {
 				t.Errorf("runner must not be called, got %v", runner.calls)
+			}
+		})
+	}
+}
+
+func TestRunImportCmd_InteractiveTarget(t *testing.T) {
+	const notCalled = "not called"
+	tests := []struct {
+		name       string
+		target     string
+		missing    string // CLI that is not on PATH
+		wantPicker string // target passed to the picker
+		wantErr    string
+		wantStderr string
+	}{
+		{name: "no --target, both CLIs: the picker asks", target: targetAuto, wantPicker: ""},
+		{name: "--target is passed on", target: "claude", wantPicker: "claude"},
+		{name: "only codex: nothing to ask", target: targetAuto, missing: "claude", wantPicker: "codex", wantStderr: "codex only"},
+		{name: "only claude: nothing to ask", target: targetAuto, missing: "codex", wantPicker: "claude", wantStderr: "claude only"},
+		{name: "--target names a missing CLI", target: "codex", missing: "codex", wantPicker: notCalled, wantErr: "codex CLI was not found"},
+		{name: "mistyped --target", target: "cluade", wantPicker: notCalled, wantErr: `invalid --target "cluade"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runner := &importCmdFakeRunner{
+				results: map[string]pluginclient.Result{
+					cmdKey("gh", []string{"api", "repos/example-org/skills/contents/.claude-plugin/marketplace.json"}): mustGhAPIResult([]manifest.Plugin{{Name: "example-skill"}}),
+				},
+				errFor: map[string]error{cmdKey(tt.missing, []string{"--version"}): errors.New("not found")},
+			}
+			got := notCalled
+			wantErr := tt.wantErr
+			if wantErr == "" {
+				wantErr = "stop here"
+			}
+			var stdout, stderr bytes.Buffer
+			err := runImportCmd(context.Background(), runner, fakePicker{err: errors.New("stop here"), gotTarget: &got}, nil, tt.target, false, "example-org/skills", "", "", &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), wantErr) {
+				t.Errorf("err = %v, want containing %q", err, wantErr)
+			}
+			if got != tt.wantPicker {
+				t.Errorf("target passed to the picker = %q, want %q", got, tt.wantPicker)
+			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want containing %q", stderr.String(), tt.wantStderr)
 			}
 		})
 	}

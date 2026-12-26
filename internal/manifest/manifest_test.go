@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sgash708/skillctl/internal/skillsrepo"
+	"gopkg.in/yaml.v3"
 )
 
 var testMeta = Meta{Name: "example-skills", Owner: "example-org"}
@@ -415,7 +416,7 @@ func TestCheck_OpenAIYAMLContentMismatch(t *testing.T) {
 	}
 
 	oaiPath := filepath.Join(root, skills[0].Dir, "agents", "openai.yaml")
-	if err := os.WriteFile(oaiPath, []byte("policy:\n  allow_implicit_invocation: true\n"), 0o644); err != nil {
+	if err := os.WriteFile(oaiPath, []byte("policy:\n    allow_implicit_invocation: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -705,7 +706,7 @@ func TestWrite_PermissionErrors(t *testing.T) {
 			}
 
 			chmodPath := tt.chmodPath(root)
-			if err := os.Chmod(chmodPath, 0o444); err != nil {
+			if err := os.Chmod(chmodPath, 0o555); err != nil {
 				t.Skipf("could not chmod: %v", err)
 			}
 			defer os.Chmod(chmodPath, 0o755)
@@ -780,6 +781,165 @@ func TestMarshalIndentErrors(t *testing.T) {
 			}
 			if err != testErr {
 				t.Errorf("Expected testErr, got %v", err)
+			}
+		})
+	}
+}
+
+func TestHandWrittenOpenAIYAML(t *testing.T) {
+	plain := skillsrepo.Skill{Name: "my-skill", Description: "desc", Dir: "my-skill"}
+	wanted := plain
+	wanted.DisableModelInvocation = true
+
+	contents := map[string]string{
+		"with a comment":     "# mine\npolicy:\n    allow_implicit_invocation: false\n",
+		"with an extra key":  "policy:\n    allow_implicit_invocation: false\nextra: 1\n",
+		"other indentation":  "policy:\n  allow_implicit_invocation: false\n",
+		"not valid YAML":     "policy: [\n",
+		"interface settings": "interface:\n  display_name: \"My Skill\"\n",
+	}
+	for name, content := range contents {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "my-skill", "agents", "openai.yaml")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			assertKept := func() {
+				t.Helper()
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != content {
+					t.Fatalf("hand-written file changed: content = %q, err = %v", got, err)
+				}
+			}
+
+			// A generation target: both commands stop, and nothing is written.
+			for _, run := range []func(string, Meta, []skillsrepo.Skill) error{
+				func(r string, m Meta, s []skillsrepo.Skill) error { _, err := Write(r, m, s); return err },
+				func(r string, m Meta, s []skillsrepo.Skill) error { _, err := Check(r, m, s); return err },
+			} {
+				err := run(root, testMeta, []skillsrepo.Skill{wanted})
+				if err == nil || !strings.Contains(err.Error(), "differs from what skillctl generates") {
+					t.Fatalf("err = %v, want a hand-written conflict", err)
+				}
+			}
+			assertKept()
+			if _, err := os.Stat(marketplacePath(root)); !os.IsNotExist(err) {
+				t.Fatalf("marketplace.json must not be written on conflict, stat err = %v", err)
+			}
+
+			// Not a generation target: the file is kept and is not stale.
+			if _, err := Write(root, testMeta, []skillsrepo.Skill{plain}); err != nil {
+				t.Fatalf("Write: %v", err)
+			}
+			assertKept()
+			stale, err := Check(root, testMeta, []skillsrepo.Skill{plain})
+			if err != nil || len(stale) != 0 {
+				t.Fatalf("Check: stale = %v, err = %v, want none", stale, err)
+			}
+		})
+	}
+}
+
+func TestOpenAIYAML_MultilineStartingWithSpace(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"\nfirst":             "first",
+		"\n\nfirst\nsecond\n": "first\nsecond\n",
+		"\u2028first\nsecond": "first\nsecond",
+		"\tfirst\nsecond":     "first\nsecond",
+	} {
+		t.Run(prompt, func(t *testing.T) {
+			root := t.TempDir()
+			skills := []skillsrepo.Skill{{Name: "my-skill", Description: "desc", Dir: "my-skill", Codex: &skillsrepo.CodexConfig{DefaultPrompt: prompt}}}
+			path := openAIYAMLPath(root, skills[0])
+			write := func() {
+				t.Helper()
+				if _, err := Write(root, testMeta, skills); err != nil {
+					t.Fatalf("Write: %v", err)
+				}
+			}
+			check := func() {
+				t.Helper()
+				if stale, err := Check(root, testMeta, skills); err != nil || len(stale) != 0 {
+					t.Fatalf("Check: stale = %v, err = %v, want none", stale, err)
+				}
+			}
+
+			write()
+			check()
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got OpenAIYAML
+			if err := yaml.Unmarshal(data, &got); err != nil || got.Interface.DefaultPrompt != want {
+				t.Fatalf("file = %q, parse err = %v, want default_prompt %q", data, err, want)
+			}
+
+			// The file that v0.1.1 wrote from the same settings can be replaced, and is stale only
+			// if it is not valid YAML.
+			y, _ := buildOpenAIYAML(skills[0], func(v string) string { return v })
+			legacy, err := yaml.Marshal(y)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, legacy, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			valid := yaml.Unmarshal(legacy, &OpenAIYAML{}) == nil
+			if stale, err := Check(root, testMeta, skills); err != nil || (len(stale) == 0) != valid {
+				t.Fatalf("Check on the old file: stale = %v, err = %v, valid YAML = %v", stale, err, valid)
+			}
+			write()
+			check()
+
+			// The generated file still counts as generated after the setting changes.
+			skills[0].Codex.DefaultPrompt = "changed"
+			write()
+			check()
+		})
+	}
+}
+
+func TestIsGeneratedOpenAIYAML_CRLF(t *testing.T) {
+	if !isGeneratedOpenAIYAML([]byte("policy:\r\n    allow_implicit_invocation: false\r\n")) {
+		t.Error("a generated file checked out with CRLF must still count as generated")
+	}
+}
+
+func TestWrite_GeneratedOpenAIYAMLPermissionErrors(t *testing.T) {
+	if cannotTestPermissions() {
+		t.Skip("running as root, permission test not meaningful")
+	}
+	tests := []struct {
+		name          string
+		path          string // made read-only between the two runs
+		mode          os.FileMode
+		before, after bool // DisableModelInvocation in each run
+	}{
+		{name: "file cannot be overwritten", path: filepath.Join("agents", "openai.yaml"), mode: 0o444, before: true, after: true},
+		{name: "file cannot be removed", path: "agents", mode: 0o555, before: true, after: false},
+		{name: "agents cannot be created", path: ".", mode: 0o555, before: false, after: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			skills := []skillsrepo.Skill{{Name: "my-skill", Description: "desc", Dir: "my-skill", DisableModelInvocation: tt.before}}
+			if _, err := Write(root, testMeta, skills); err != nil {
+				t.Fatalf("Write: %v", err)
+			}
+			target := filepath.Join(root, "my-skill", tt.path)
+			if err := os.Chmod(target, tt.mode); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(target, 0o755) })
+
+			skills[0].DisableModelInvocation = tt.after
+			if _, err := Write(root, testMeta, skills); err == nil {
+				t.Fatal("expected Write to fail")
 			}
 		})
 	}

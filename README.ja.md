@@ -42,7 +42,7 @@ skillctl import <skill>... --repo owner/skills --target claude|codex|both --yes
 | フラグ | 説明 |
 | --- | --- |
 | `--repo` | skillを管理しているGitHubリポジトリ(`owner/name`)。環境変数`SKILLCTL_REPO`でも指定できる |
-| `--target` | `claude`・`codex`・`both`・`auto`(デフォルト)。`auto`は、2つのCLIのうちPATH上にあるものすべてに入れる。`both`を指定したときは、どちらかがなければエラーになる |
+| `--target` | `claude`・`codex`・`both`・`auto`(デフォルト)。`auto`は、2つのCLIのうちPATH上にあるものすべてに入れる。`both`を指定したときは、どちらかがなければエラーになる。対話モードでimport先を聞くのは、`auto`で両方のCLIがあるときだけ |
 | `--marketplace` | marketplace名。`generate --name`と揃える。省略時はリポジトリ名 |
 | `--source` | marketplaceのsource。省略時は`https://github.com/<repo>`。ローカルディレクトリのパスも指定でき、skillリポジトリの開発中に使える |
 | `-y`, `--yes` | 非対話モード。skill名が最低1つ必要 |
@@ -81,7 +81,7 @@ my-skills/
     └── agents/openai.yaml            # 条件を満たすときだけ生成される(下記)
 ```
 
-`SKILL.md`のfrontmatterに`name`と`description`が要る。
+`SKILL.md`のfrontmatterに`name`と`description`が要る。`name`はリポジトリ内で重複できない。
 
 ```markdown
 ---
@@ -91,6 +91,8 @@ description: Review a diff for correctness bugs
 ```
 
 Codex用の`agents/openai.yaml`は、frontmatterに`disable-model-invocation: true`か`codex:`セクションを書くと生成される。`codex:`には`display_name`・`short_description`・`icon_small`・`icon_large`・`brand_color`・`default_prompt`・`dependencies.tools`を書ける([Codex skills docs](https://developers.openai.com/codex/skills))。`icon_small`/`icon_large`はskillディレクトリからの相対パス(`./assets/icon.png`など)。
+
+`agents/openai.yaml`を手で書いてもよい。frontmatterにどちらの設定も書かなければ、`generate`はそのファイルを残す。手書きのファイルと設定が両方あるときは、何も変更せずに止まる。
 
 オプション:
 

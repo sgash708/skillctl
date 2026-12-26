@@ -42,7 +42,7 @@ skillctl import <skill>... --repo owner/skills --target claude|codex|both --yes
 | Flag | Description |
 | --- | --- |
 | `--repo` | GitHub repository that hosts the skills, as `owner/name`. Can also be set with the `SKILLCTL_REPO` environment variable. |
-| `--target` | `claude`, `codex`, `both`, or `auto` (default). `auto` uses whichever of the two CLIs is on `PATH`. With `both`, it is an error if either is missing. |
+| `--target` | `claude`, `codex`, `both`, or `auto` (default). `auto` uses whichever of the two CLIs is on `PATH`. With `both`, it is an error if either is missing. Interactive mode asks for the target only when `--target` is `auto` and both CLIs are available. |
 | `--marketplace` | Marketplace name. Must match `generate --name`. Defaults to the repository name. |
 | `--source` | Marketplace source. Defaults to `https://github.com/<repo>`. A local directory path also works, which is handy while developing a skill repository. |
 | `-y`, `--yes` | Non-interactive mode. Requires at least one skill name. |
@@ -81,7 +81,7 @@ my-skills/
     └── agents/openai.yaml            # generated, only if you ask for it (see below)
 ```
 
-`SKILL.md` needs a frontmatter with `name` and `description`:
+`SKILL.md` needs a frontmatter with `name` and `description`. Each `name` must be unique in the repository:
 
 ```markdown
 ---
@@ -91,6 +91,8 @@ description: Review a diff for correctness bugs
 ```
 
 To generate Codex's `agents/openai.yaml`, add `disable-model-invocation: true` or a `codex:` section to the frontmatter. The `codex:` section accepts `display_name`, `short_description`, `icon_small`, `icon_large`, `brand_color`, `default_prompt` and `dependencies.tools` (see the [Codex skills docs](https://developers.openai.com/codex/skills)). `icon_small` and `icon_large` are paths relative to the skill directory, such as `./assets/icon.png`.
+
+You can also write `agents/openai.yaml` by hand. Leave both settings out of the frontmatter, and `generate` keeps your file. If a hand-written file and one of the settings are both there, `generate` stops without changing anything.
 
 Options:
 
